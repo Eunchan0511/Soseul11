@@ -1,0 +1,3368 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0B1120" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <title>소설게임 — 송파구 위례동 오픈월드</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #0B1120; color: #f8fafc;
+      font-family: "Pretendard", "SUIT", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    .touch-pad { touch-action: none; user-select: none; -webkit-user-select: none; }
+    .safe-pad {
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
+    .pixel-art {
+      image-rendering: -moz-crisp-edges;
+      image-rendering: -webkit-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+  </style>
+</head>
+<body class="w-full h-full overflow-hidden bg-[#0B1120] text-slate-100">
+
+  <!-- ==================== 0. LANDSCAPE ROTATION PROMPT ==================== -->
+  <div id="portrait-overlay" class="hidden fixed inset-0 z-[100] bg-slate-950/95 flex flex-col items-center justify-center p-6 text-center gap-4">
+    <svg class="w-14 h-10 text-sky-400" viewBox="0 0 64 44" fill="none" stroke="currentColor" stroke-width="2.5">
+      <rect x="4" y="6" width="56" height="32" rx="6" />
+      <path d="M24 22h16M35 17l5 5-5 5" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+    <div>
+      <h2 class="text-lg font-bold text-white">가로화면 플레이 권장</h2>
+      <p class="text-xs text-slate-400 mt-1">소설게임은 16:9 가로 화면에 최적화되어 있습니다.</p>
+    </div>
+    <div class="flex flex-col gap-2 w-full max-w-xs">
+      <button id="btn-force-land" class="w-full py-2.5 rounded-xl bg-sky-400 text-slate-950 font-black text-sm">
+        가로 전체화면 전환
+      </button>
+      <button id="btn-ignore-portrait" class="w-full py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold border border-slate-700">
+        현재 비율로 계속
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== 1. CHARACTER SELECT SCREEN (PRE-3D EXACT) ==================== -->
+  <div id="select-screen" class="fixed inset-0 z-50 w-full h-full overflow-y-auto bg-[#0B1120] flex flex-col justify-between px-5 sm:px-8 py-4 safe-pad">
+    <!-- Top Header -->
+    <header class="w-full max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <h1 class="text-2xl font-black tracking-tight text-white">소설게임</h1>
+        <span id="sel-subtitle-badge" class="px-3 py-1 rounded-full bg-sky-950/80 border border-sky-700/60 text-sky-300 text-xs font-bold">
+          위례동 오픈월드 · 단일 서버
+        </span>
+        <span class="hidden md:inline-flex px-3 py-1 rounded-full bg-slate-800/80 border border-slate-700/80 text-slate-300 text-xs font-medium">
+          PC: WASD · 좌클릭 평타 · 우클릭 궁 · Shift 대쉬
+        </span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="sel-server-badge" type="button" title="클릭해 멀티플레이 서버 주소 설정" class="px-3 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-emerald-700/60 flex items-center gap-2 text-xs font-bold text-emerald-300 cursor-pointer transition-colors">
+          <span id="sel-net-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+          <span id="sel-net-txt">연결 확인 중</span>
+        </button>
+        <button id="btn-fs-sel" title="전체화면" class="px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center gap-1.5 text-xs font-semibold">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+          <span>전체화면</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Center 5x2 Character Grid -->
+    <main class="w-full max-w-5xl mx-auto my-auto py-4">
+      <div id="select-grid" class="grid grid-cols-2 sm:grid-cols-5 gap-3"></div>
+    </main>
+
+    <!-- Bottom Selected Character Summary & Enter Bar -->
+    <footer class="w-full max-w-5xl mx-auto">
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-700/80 px-4 sm:px-5 py-3.5 flex flex-wrap md:flex-nowrap items-center justify-between gap-4 shadow-2xl">
+        <div class="flex items-center gap-4 min-w-0 flex-1">
+          <div class="w-16 h-16 shrink-0 rounded-xl bg-slate-950 border border-slate-700 flex items-center justify-center overflow-hidden">
+            <canvas id="sel-preview" width="80" height="80" class="w-16 h-16 block"></canvas>
+          </div>
+          <div class="min-w-0 flex-1 space-y-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="sel-name" class="text-base font-black text-white"></span>
+              <span id="sel-role" class="px-2 py-0.5 rounded bg-sky-950/90 border border-sky-700/60 text-sky-300 text-xs font-bold"></span>
+            </div>
+            <div id="sel-basic" class="text-xs text-slate-300 truncate"></div>
+            <div id="sel-ult" class="text-xs text-amber-300 truncate"></div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5 shrink-0 w-full md:w-auto justify-end">
+          <input id="nick-input" type="text" maxlength="10" placeholder="닉네임 (선택)"
+            class="w-36 sm:w-44 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-400" />
+          <button id="btn-enter"
+            class="px-6 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 active:scale-95 text-slate-950 font-black text-sm shadow-lg shadow-sky-500/25 whitespace-nowrap transition-transform">
+            바로 입장 →
+          </button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ==================== 2. PLAYABLE OPEN-WORLD HUD (PRE-3D EXACT) ==================== -->
+  <div id="game-screen" class="hidden fixed inset-0 w-full h-full overflow-hidden bg-[#0B1120]">
+    <canvas id="game-canvas" class="block w-full h-full cursor-crosshair"></canvas>
+
+    <!-- Top-Left Player Status Card & Compact Chat -->
+    <div class="fixed top-3 left-3 z-20 flex flex-col gap-2">
+      <div class="pointer-events-none bg-slate-950/95 border border-slate-700/70 rounded-2xl px-3.5 py-2.5 w-60 shadow-xl space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <span id="hud-name" class="text-sm font-black text-white truncate"></span>
+          <span id="hud-lvl" class="px-2 py-0.5 rounded-md bg-amber-950/90 border border-amber-500/50 text-amber-300 font-mono font-black text-xs shrink-0">Lv.1</span>
+        </div>
+
+        <!-- Clean non-clipping HP bar -->
+        <div class="w-full h-4 rounded-full bg-slate-800 border border-slate-700/70 relative overflow-hidden">
+          <div id="hud-hp-lag" class="absolute inset-y-0 left-0 bg-white/80 transition-all duration-500 ease-out" style="width:100%"></div>
+          <div id="hud-hp-bar" class="absolute inset-y-0 left-0 bg-emerald-500 transition-all duration-100" style="width:100%"></div>
+          <span id="hud-hp-txt" class="relative z-10 flex h-full items-center justify-center text-[11px] font-mono font-extrabold text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)] leading-none"></span>
+        </div>
+
+        <!-- Thin XP bar -->
+        <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+          <div id="hud-xp-bar" class="h-full bg-sky-400 transition-all duration-150" style="width:0%"></div>
+        </div>
+
+        <!-- Kills & Online Count -->
+        <div class="flex items-center justify-between text-xs pt-0.5">
+          <span class="text-slate-300 font-semibold">처치 <strong id="hud-kills" class="text-white font-mono">0</strong></span>
+          <div class="flex items-center gap-1.5 text-emerald-300 font-bold">
+            <span id="hud-net-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <span id="hud-net">솔로</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Compact Chat Box -->
+      <div class="bg-slate-950/90 border border-slate-700/60 rounded-2xl p-2.5 w-60 shadow-xl">
+        <div class="flex items-center justify-between mb-1">
+          <span id="chat-box-title" class="text-[10px] font-bold tracking-wider text-slate-400 uppercase">채팅</span>
+          <button id="btn-chat-toggle" class="text-[10px] font-semibold text-slate-400 hover:text-white">접기</button>
+        </div>
+        <div id="chat-body" class="space-y-1.5">
+          <div id="chat-log" class="max-h-16 overflow-y-auto text-[11px] space-y-0.5 text-slate-200 leading-snug"></div>
+          <form id="chat-form" class="flex gap-1.5">
+            <input id="chat-input" type="text" maxlength="60" placeholder="채팅 입력..."
+              class="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+            <button type="submit" class="px-3 py-1 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-xs">전송</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top-Center Zone Pill & Toast -->
+    <div class="pointer-events-none fixed top-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5">
+      <div id="zone-banner" class="bg-slate-950/95 border border-slate-700/70 rounded-full px-4 py-1.5 text-sm font-bold text-white shadow-lg whitespace-nowrap">
+        📍 위례솔중학교 (안전 거점)
+      </div>
+      <div id="game-toast" class="bg-slate-950/90 border border-amber-400/50 rounded-full px-4 py-1 text-amber-300 text-xs font-bold opacity-0 transition-opacity shadow-lg whitespace-nowrap"></div>
+    </div>
+
+    <!-- Top-Right Minimap & Action Buttons -->
+    <div class="fixed top-3 right-3 z-20 flex flex-col items-end gap-2">
+      <canvas id="minimap" width="172" height="172" class="rounded-xl border-2 border-slate-700 bg-slate-950 shadow-xl block"></canvas>
+      <div class="flex items-center gap-1.5">
+        <button id="btn-input-mode" title="PC / 터치 조작 전환" class="px-2.5 py-1.5 rounded-lg bg-slate-950/85 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-sky-300 flex items-center gap-1 shadow">
+          <span id="input-mode-lbl">🖱 PC</span>
+        </button>
+        <button id="btn-fs-game" title="전체화면" class="p-1.5 rounded-lg bg-slate-950/85 hover:bg-slate-800 border border-slate-700 text-slate-200 shadow">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+        </button>
+        <button id="btn-switch" class="px-3 py-1.5 rounded-lg bg-slate-950/85 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-100 shadow">
+          캐릭터 변경
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom-Center PC Skill Deck (Default on Desktop) -->
+    <div id="pc-hud" class="pointer-events-none hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5">
+      <div id="buff-bar" class="flex items-center gap-1.5">
+        <span id="buff-giraffe" class="hidden px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black shadow"></span>
+        <span id="buff-berserk" class="hidden px-2.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black shadow"></span>
+        <span id="buff-trail" class="hidden px-2.5 py-0.5 rounded-full bg-sky-400 text-slate-950 text-[10px] font-black shadow"></span>
+        <span id="buff-slow" class="hidden px-2.5 py-0.5 rounded-full bg-slate-700 text-sky-200 text-[10px] font-bold shadow"></span>
+      </div>
+      <div class="bg-slate-950/95 border border-slate-700/70 rounded-2xl px-3 py-2 flex items-stretch gap-2.5 shadow-2xl">
+        <!-- LMB Basic -->
+        <div id="pc-slot-atk" class="relative w-36 rounded-xl bg-slate-900/90 border border-slate-700 px-3 py-1.5 overflow-hidden">
+          <div id="pc-atk-fill" class="absolute inset-y-0 left-0 bg-sky-400/20 transition-all duration-75" style="width:100%"></div>
+          <div class="relative">
+            <div class="flex items-center justify-between text-[10px] font-black">
+              <span class="text-sky-400">좌클릭</span>
+              <span id="pc-atk-cd" class="font-mono text-sky-200">준비</span>
+            </div>
+            <div id="pc-atk-name" class="text-xs font-extrabold text-white truncate mt-0.5">평타</div>
+          </div>
+        </div>
+
+        <!-- RMB Ult -->
+        <div id="pc-slot-ult" class="relative w-44 rounded-xl bg-slate-900/90 border border-amber-500/50 px-3 py-1.5 overflow-hidden transition-shadow">
+          <div id="pc-ult-fill" class="absolute inset-y-0 left-0 bg-amber-400/25 transition-all duration-75" style="width:100%"></div>
+          <div class="relative">
+            <div class="flex items-center justify-between text-[10px] font-black">
+              <span class="text-amber-300">우클릭 · 궁</span>
+              <span id="pc-ult-cd" class="font-mono text-amber-100">READY</span>
+            </div>
+            <div id="pc-ult-name" class="text-xs font-extrabold text-white truncate mt-0.5">궁극기</div>
+          </div>
+        </div>
+
+        <!-- SHIFT Universal Dash -->
+        <div id="pc-slot-dash" class="relative w-32 rounded-xl bg-slate-900/90 border border-cyan-400/50 px-3 py-1.5 overflow-hidden transition-shadow">
+          <div id="pc-dash-fill" class="absolute inset-y-0 left-0 bg-cyan-400/20 transition-all duration-75" style="width:100%"></div>
+          <div class="relative">
+            <div class="flex items-center justify-between text-[10px] font-black">
+              <span class="text-cyan-300">SHIFT</span>
+              <span id="pc-dash-cd" class="font-mono text-cyan-100">준비</span>
+            </div>
+            <div class="text-xs font-extrabold text-white truncate mt-0.5">대쉬 (무적)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile / Touch Virtual Controls (Hidden on Desktop by Default) -->
+    <div id="touch-hud" class="hidden">
+      <div id="joy-base" class="touch-pad fixed bottom-4 left-5 z-30 w-28 h-28 rounded-full bg-slate-900/60 border-2 border-slate-500/70 flex items-center justify-center shadow-xl">
+        <div class="w-2.5 h-2.5 rounded-full bg-white/30"></div>
+        <div id="joy-knob" class="pointer-events-none absolute w-12 h-12 rounded-full bg-white/90 border-2 border-white shadow-lg"></div>
+      </div>
+
+      <div class="fixed bottom-4 right-5 z-30 flex items-end gap-3">
+        <div id="dash-pad" class="touch-pad relative w-16 h-16 rounded-full bg-cyan-500/30 border-2 border-cyan-300/85 flex items-center justify-center cursor-pointer active:scale-95 shadow-xl">
+          <div class="pointer-events-none w-11 h-11 rounded-full bg-cyan-400 text-slate-950 font-black text-[11px] flex items-center justify-center shadow-md">
+            <span>대쉬</span>
+          </div>
+          <div id="dash-cd" class="pointer-events-none hidden absolute inset-0 rounded-full bg-black/75 text-cyan-200 font-mono font-bold text-xs flex items-center justify-center"></div>
+        </div>
+
+        <div id="ult-pad" class="touch-pad relative w-20 h-20 rounded-full bg-amber-500/30 border-2 border-amber-300/85 flex items-center justify-center cursor-grab active:cursor-grabbing shadow-xl">
+          <div id="ult-knob" class="pointer-events-none w-14 h-14 rounded-full bg-amber-400 text-slate-950 font-black text-xs flex flex-col items-center justify-center shadow-md">
+            <span>궁극기</span>
+            <span class="text-[9px] font-bold opacity-80">드래그</span>
+          </div>
+          <div id="ult-cd" class="pointer-events-none hidden absolute inset-0 rounded-full bg-black/75 text-amber-200 font-mono font-bold text-sm flex items-center justify-center"></div>
+        </div>
+
+        <div id="atk-pad" class="touch-pad relative w-24 h-24 rounded-full bg-sky-500/30 border-2 border-sky-300/85 flex items-center justify-center cursor-grab active:cursor-grabbing shadow-xl">
+          <div id="atk-knob" class="pointer-events-none w-16 h-16 rounded-full bg-sky-400 text-slate-950 font-black text-sm flex flex-col items-center justify-center shadow-md">
+            <span>공격</span>
+            <span id="atk-pad-sub" class="text-[9px] font-bold opacity-80">드래그</span>
+          </div>
+          <div id="atk-cd" class="pointer-events-none hidden absolute inset-0 rounded-full bg-black/65 text-sky-200 font-mono font-bold text-sm flex items-center justify-center"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Respawn Modal -->
+    <div id="respawn-modal" class="hidden fixed inset-0 z-40 bg-black/75 flex items-center justify-center">
+      <div class="bg-slate-900 border border-rose-500/70 rounded-2xl p-6 text-center space-y-3 max-w-xs mx-4 shadow-2xl">
+        <div class="text-xl font-black text-rose-400">전투 불능</div>
+        <p class="text-xs text-slate-300">위례솔중학교 안전 거점에서 즉시 복귀할 수 있습니다.</p>
+        <button id="btn-respawn" class="w-full py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-sm">
+          위례솔중학교에서 부활
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Multiplayer Server Settings Modal (accessible from select & game screens) -->
+  <div id="server-modal" class="hidden fixed inset-0 z-[70] bg-black/75 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-5 space-y-3.5 shadow-2xl">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-base font-black text-white">🌐 멀티플레이 서버 연결</h2>
+        <button id="btn-srv-close" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">닫기</button>
+      </div>
+      <div id="srv-modal-status" class="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-semibold text-slate-300">
+        ○ 연결 확인 중...
+      </div>
+      <div class="space-y-1.5">
+        <label for="srv-url-input" class="block text-xs font-bold text-slate-400">서버 주소 (Render · Railway · Fly.io 등)</label>
+        <input id="srv-url-input" type="text" placeholder="https://novel-game-wirye.onrender.com (비워두면 솔로)"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button id="btn-srv-connect" type="button" class="flex-1 py-2 px-3 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-xs">연결하기</button>
+        <button id="btn-srv-test" type="button" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs">상태 확인</button>
+        <button id="btn-srv-solo" type="button" class="py-2 px-3 rounded-xl bg-amber-950/90 hover:bg-amber-900 border border-amber-600/50 text-amber-300 font-bold text-xs">솔로 모드</button>
+      </div>
+      <p class="text-[11px] text-slate-400 leading-relaxed">
+        배포된 <code class="text-sky-300">server.js</code> 주소를 입력하면 모든 접속자가 하나의 위례동 오픈월드에서 함께 플레이하고 실시간 채팅을 나눌 수 있습니다.
+      </p>
+    </div>
+  </div>
+
+  <!-- Exact Pre-3D Shared Game Modules -->
+  <script src="/js/movement_config.js"></script>
+  <script src="/js/wirye_map.js"></script>
+  <script src="/js/hires_sprites.js"></script>
+  <script src="/js/vfx_engine.js"></script>
+  <script>
+    const WIKI_EMBED = !!window.WIKI_EMBED_MODE;
+    const SOLO_BETA = !!window.SOLO_BETA_MODE;
+    if (!SOLO_BETA && !WIKI_EMBED && "serviceWorker" in navigator && (location.protocol === "http:" || location.protocol === "https:")) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    // Orientation Helper
+    let portraitDismissed = false;
+    function checkOrientation() {
+      const isPortrait = window.innerHeight > window.innerWidth && window.innerWidth < 700;
+      const overlay = document.getElementById("portrait-overlay");
+      if (isPortrait && !portraitDismissed) overlay.classList.remove("hidden");
+      else overlay.classList.add("hidden");
+    }
+    async function requestLandscapeFullscreen() {
+      try {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        }
+        if (screen.orientation && screen.orientation.lock) {
+          await screen.orientation.lock("landscape");
+        }
+      } catch (_) {}
+      portraitDismissed = true;
+      checkOrientation();
+    }
+    document.getElementById("btn-force-land").onclick = requestLandscapeFullscreen;
+    document.getElementById("btn-ignore-portrait").onclick = () => { portraitDismissed = true; checkOrientation(); };
+    document.getElementById("btn-fs-sel").onclick = requestLandscapeFullscreen;
+    document.getElementById("btn-fs-game").onclick = () => {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else requestLandscapeFullscreen();
+    };
+    window.addEventListener("resize", checkOrientation);
+    checkOrientation();
+
+    // Collapsible chat toggle
+    let chatCollapsed = false;
+    document.getElementById("btn-chat-toggle").onclick = () => {
+      chatCollapsed = !chatCollapsed;
+      document.getElementById("chat-body").classList.toggle("hidden", chatCollapsed);
+      document.getElementById("btn-chat-toggle").textContent = chatCollapsed ? "펼치기" : "접기";
+    };
+
+    // =========================================================================
+    // 1. 10 CHARACTER DEFINITIONS (BRAWL-BALANCED COOLDOWNS & ULT REFUNDS)
+    // =========================================================================
+    const CHARACTERS = [
+      {
+        id: "choi_yul", name: "최율", gender: "남", appearance: "안경", role: "와일드카드", accent: "#a855f7",
+        stats: { hp: 1000, speed: 106, atk: 84 },
+        basic: { name: "랜덤 카피", aimType: "line", rangePx: 195, cd: 0.46, desc: "타 9인 기본스킬 랜덤 발동" },
+        ult: {
+          name: "랜덤 궁극기", aimType: "self_aoe", rangePx: 145, cd: 7.5, desc: "타 9인 궁극기 랜덤 발동",
+          charge: { hitRefund: 0.40, killRefund: 1.1, label: "적중/처치 급속 복제" }
+        }
+      },
+      {
+        id: "kim_hyunseung", name: "김현승", gender: "남", appearance: "키 작음", role: "원거리 누커", accent: "#ef4444",
+        stats: { hp: 880, speed: 102, atk: 98 },
+        basic: { name: "마격", aimType: "line", rangePx: 270, cd: 0.56, desc: "일직선 관통 마격" },
+        ult: {
+          name: "베텔게우스의 창", aimType: "wide_line", rangePx: 380, cd: 9.5, desc: "초장거리 광폭 관통 마격",
+          charge: { hitRefund: 0.45, killRefund: 1.4, label: "관통 적중 시 급속 충전" }
+        }
+      },
+      {
+        id: "kim_gyua", name: "김규아", gender: "여", appearance: "단발 꽁지", role: "추적 원거리", accent: "#10b981",
+        stats: { hp: 880, speed: 104, atk: 88 },
+        basic: { name: "원거리 궁격", aimType: "line", rangePx: 265, cd: 0.72, desc: "3초 동안 상대 추적 화살 (벽 충돌)" },
+        ult: {
+          name: "5발 연속 궁격", aimType: "cone", rangePx: 240, cd: 9.5, desc: "5발 연속 3초 추적 화살",
+          charge: { hitRefund: 0.40, killRefund: 1.1, label: "유도 명중 시 충전" }
+        }
+      },
+      {
+        id: "kim_eunchan", name: "김은찬", gender: "남", appearance: "곱슬", role: "CC 탱커", accent: "#f59e0b",
+        stats: { hp: 1320, speed: 98, atk: 86 },
+        basic: { name: "철퇴 휘두르기", aimType: "cone", rangePx: 128, cd: 0.52, desc: "부채꼴 넉백 강타" },
+        ult: {
+          name: "광범위 지진", aimType: "self_aoe", rangePx: 195, cd: 9.0, desc: "자기 기준 원형 마비",
+          charge: { hitRefund: 0.45, tankRefund: 0.45, label: "타격+피격 시 지진 충전" }
+        }
+      },
+      {
+        id: "seo_yeonwoo", name: "서연우", gender: "남", appearance: "안경·버섯", role: "트릭스터", accent: "#38bdf8",
+        stats: { hp: 980, speed: 110, atk: 82 },
+        basic: { name: "검격", aimType: "cone", rangePx: 118, cd: 0.36, desc: "전방 부채꼴 고속 검격" },
+        ult: {
+          name: "분신 & 장애물", aimType: "self_aoe", rangePx: 95, cd: 8.5, desc: "5초간 이동 경로에 생성 (본인 통과)",
+          charge: { hitRefund: 0.35, moveRate: 1.30, label: "이동 중 충전 +30%" }
+        }
+      },
+      {
+        id: "kwon_dokyung", name: "권도경", gender: "남", appearance: "마른 체형", role: "지역 장악", accent: "#84cc16",
+        stats: { hp: 940, speed: 103, atk: 90 },
+        basic: { name: "가시 생성", aimType: "line", rangePx: 230, cd: 0.54, desc: "일직선 대지 가시 + 둔화" },
+        ult: {
+          name: "광범위 가시", aimType: "self_aoe", rangePx: 185, cd: 9.0, desc: "자기 기준 원형 5초 지속",
+          charge: { hitRefund: 0.40, killRefund: 1.1, label: "가시 적중/처치 충전" }
+        }
+      },
+      {
+        id: "jang_kijun", name: "장기준", gender: "남", appearance: "목 긺", role: "회피/변신", accent: "#facc15",
+        stats: { hp: 1020, speed: 113, atk: 82 },
+        basic: { name: "기준 (회피)", aimType: "dash", rangePx: 150, cd: 0.55, giraffeCd: 0.38, desc: "순간 무적 회피 + 공간 충격파" },
+        ult: {
+          name: "기린으로 변신", aimType: "self_aoe", rangePx: 110, cd: 9.0, desc: "7초간 거대 기린 변신",
+          charge: { hitRefund: 0.35, dodgeRefund: 1.4, label: "회피 성공 시 -1.4초" }
+        }
+      },
+      {
+        id: "kim_junhyuk", name: "김준혁", gender: "남", appearance: "마스크", role: "힐러", accent: "#22c55e",
+        stats: { hp: 1100, speed: 103, atk: 76 },
+        basic: { name: "주먹질", aimType: "cone", rangePx: 98, cd: 0.30, desc: "근접 연타 펀치 (궁 빠른 충전)" },
+        ult: {
+          name: "힐", aimType: "self_aoe", rangePx: 170, cd: 8.0, desc: "자신 & 주변 아군 회복",
+          charge: { hitRefund: 0.45, killRefund: 0.8, label: "펀치 연타 충전" }
+        }
+      },
+      {
+        id: "shin_dongbin", name: "신동빈", gender: "남", appearance: "일반적", role: "밸런스", accent: "#6366f1",
+        stats: { hp: 1060, speed: 106, atk: 86 },
+        basic: { name: "검격", aimType: "cone", rangePx: 130, cd: 0.40, desc: "넓은 부채꼴 검격" },
+        ult: {
+          name: "교란", aimType: "target_aoe", rangePx: 235, cd: 8.5, desc: "지정 지점 광역 마비+둔화",
+          charge: { hitRefund: 0.40, killRefund: 1.1, label: "검격 연쇄 충전" }
+        }
+      },
+      {
+        id: "kim_hajin", name: "김하진", gender: "여", appearance: "일반적", role: "광전사", accent: "#fb7185",
+        stats: { hp: 1120, speed: 105, atk: 92 },
+        basic: { name: "방망이", aimType: "cone", rangePx: 122, cd: 0.46, berserkCd: 0.34, desc: "부채꼴 방망이 강타" },
+        ult: {
+          name: "광폭화", aimType: "self_aoe", rangePx: 110, cd: 9.0, desc: "7초 공격/체력/이속 강화",
+          charge: { hitRefund: 0.40, killRefund: 1.2, label: "난타/처치 폭주 충전" }
+        }
+      }
+    ];
+
+    // =========================================================================
+    // 2. SINGLE-SERVER WEBSOCKET CLIENT (WITH SOLO FALLBACK)
+    // =========================================================================
+    let ws = null;
+    let onlineMode = false;
+    let myServerId = null;
+    const remotePlayers = new Map();
+
+    function appendChat(nick, text, isSystem = false) {
+      const log = document.getElementById("chat-log");
+      const div = document.createElement("div");
+      if (isSystem) {
+        div.className = "text-amber-300 font-semibold";
+        div.textContent = text;
+      } else {
+        const b = document.createElement("strong");
+        b.className = "text-sky-300 mr-1";
+        b.textContent = nick + ":";
+        div.appendChild(b);
+        div.appendChild(document.createTextNode(text));
+      }
+      log.appendChild(div);
+      while (log.children.length > 25) log.removeChild(log.firstChild);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    let netTransport = "none"; // "none" | "ws" | "apps_script"
+    let relayAvailable = false;
+    let relayNeedsScriptUpdate = false;
+    const relayClientId = "g_" + Math.random().toString(36).slice(2, 10);
+    let relayHostId = "";
+    let relaySeq = 0;
+    let relayOutbox = [];
+    let relayInFlight = false;
+    let relayTimer = null;
+    let relayReqSeq = 0;
+    const relayPending = new Map();
+
+    function isRelayHost() {
+      return netTransport === "apps_script" && relayHostId === myServerId;
+    }
+    function isClientSimulatingMonsters() {
+      return !onlineMode || isRelayHost();
+    }
+
+    function wsSend(obj) {
+      if (netTransport === "ws" && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(obj));
+        return;
+      }
+      if (netTransport === "apps_script") {
+        if (!obj || obj.type === "state" || obj.type === "ping") return;
+        if (obj.type === "leave") {
+          relayOutbox = [];
+          if (window.parent && window.parent !== window) {
+            try { window.parent.postMessage({ type: "GAME_RELAY_LEAVE", cid: relayClientId }, "*"); } catch (_) {}
+          }
+          return;
+        }
+        if (relayOutbox.length >= 25) relayOutbox.shift();
+        relayOutbox.push(obj);
+        if (!relayInFlight && (obj.type === "join" || obj.type === "chat" || obj.type === "skill" || obj.type === "hit_monster" || obj.type === "hit_player" || obj.type === "heal_ally" || obj.type === "boss_slam")) {
+          scheduleRelaySync(15);
+        }
+      }
+    }
+
+    const SERVER_URL_STORAGE_KEY = "wirye_game_server_url";
+    function safeGetStorage(key) {
+      try { return window.localStorage ? window.localStorage.getItem(key) : ""; } catch (_) { return ""; }
+    }
+    function safeSetStorage(key, val) {
+      try {
+        if (!window.localStorage) return;
+        if (val) window.localStorage.setItem(key, val);
+        else window.localStorage.removeItem(key);
+      } catch (_) {}
+    }
+
+    function normalizeServerUrl(raw) {
+      let s = String(raw || "").trim();
+      if (!s) return null;
+      s = s.replace(/\/+$/, "");
+      if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(s)) {
+        const isLocal = /^(localhost|127\.0\.0\.1)(:|\/|$)/i.test(s);
+        s = (isLocal ? "http://" : "https://") + s;
+      }
+      let u;
+      try { u = new URL(s); } catch (_) { return null; }
+      const proto = u.protocol.toLowerCase();
+      if (proto !== "http:" && proto !== "https:" && proto !== "ws:" && proto !== "wss:") return null;
+      const wsProto = (proto === "https:" || proto === "wss:") ? "wss:" : "ws:";
+      const httpProto = (proto === "https:" || proto === "wss:") ? "https:" : "http:";
+      const cleanPath = u.pathname === "/" ? "" : u.pathname.replace(/\/+$/, "");
+      const wsUrl = `${wsProto}//${u.host}${cleanPath}`;
+      const basePath = cleanPath.replace(/\/ws$/i, "");
+      const healthUrl = `${httpProto}//${u.host}${basePath}/health`;
+      return { wsUrl, healthUrl, raw: s };
+    }
+
+    function readInitialServerUrl() {
+      try {
+        const qp = new URLSearchParams(window.location.search || "").get("server");
+        if (qp && qp.trim()) return qp.trim();
+      } catch (_) {}
+      if (typeof window.DEFAULT_GAME_SERVER_URL === "string" && window.DEFAULT_GAME_SERVER_URL.trim()) {
+        return window.DEFAULT_GAME_SERVER_URL.trim();
+      }
+      if (!WIKI_EMBED) {
+        return (safeGetStorage(SERVER_URL_STORAGE_KEY) || "").trim();
+      }
+      return "";
+    }
+
+    let configuredServerUrl = readInitialServerUrl();
+    let manualSolo = false;
+    let serverOnlineCount = 0;
+    let serverPingMs = null;
+    let reconnectAttempt = 0;
+    let reconnectTimer = null;
+    let pingTimer = null;
+    let activeTargetWsUrl = "";
+    let serverModalOpen = false;
+    let lastNetStatus = "solo";
+
+    function notifyParentNetStatus(status) {
+      if (window.parent && window.parent !== window) {
+        try {
+          window.parent.postMessage({
+            type: "GAME_NET_STATUS",
+            status,
+            transport: netTransport,
+            online: (status === "online" || status === "relay") ? Math.max(1, serverOnlineCount) : 0,
+            pingMs: serverPingMs,
+            url: configuredServerUrl
+          }, "*");
+        } catch (_) {}
+      }
+    }
+
+    function syncChatModeUI() {
+      const subBadge = document.getElementById("sel-subtitle-badge");
+      const chatTitle = document.getElementById("chat-box-title");
+      const chatForm = document.getElementById("chat-form");
+      if (onlineMode) {
+        if (subBadge) subBadge.textContent = netTransport === "apps_script"
+          ? "위례동 오픈월드 · Apps Script 멀티플레이"
+          : "위례동 오픈월드 · 실시간 멀티플레이";
+        if (chatTitle) chatTitle.textContent = "실시간 채팅";
+        if (chatForm) chatForm.classList.remove("hidden");
+      } else if (WIKI_EMBED || SOLO_BETA) {
+        if (subBadge) subBadge.textContent = SOLO_BETA ? "위례동 오픈월드 · 솔로플레이 베타" : "위례동 오픈월드 · 솔로 / 서버 연동";
+        if (chatTitle) chatTitle.textContent = "전투 로그";
+        if (chatForm) chatForm.classList.add("hidden");
+      } else {
+        if (subBadge) subBadge.textContent = "위례동 오픈월드 · 단일 서버";
+        if (chatTitle) chatTitle.textContent = "채팅";
+        if (chatForm) chatForm.classList.remove("hidden");
+      }
+    }
+
+    function setNetBadge(status) {
+      lastNetStatus = status;
+      const dot = document.getElementById("sel-net-dot");
+      const txt = document.getElementById("sel-net-txt");
+      const badge = document.getElementById("sel-server-badge");
+      const hudDot = document.getElementById("hud-net-dot");
+      if (status === "online") {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]";
+        txt.textContent = serverOnlineCount > 0 ? `실시간 서버 연결 (${serverOnlineCount}명)` : "실시간 서버 연결됨";
+        badge.className = "px-3 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-emerald-700/60 flex items-center gap-2 text-xs font-bold text-emerald-300 cursor-pointer transition-colors";
+        hudDot.className = "w-2 h-2 rounded-full bg-emerald-400";
+      } else if (status === "relay") {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]";
+        txt.textContent = serverOnlineCount > 0 ? `Apps Script 실시간 (${serverOnlineCount}명)` : "Apps Script 실시간 연결됨";
+        badge.className = "px-3 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-emerald-700/60 flex items-center gap-2 text-xs font-bold text-emerald-300 cursor-pointer transition-colors";
+        hudDot.className = "w-2 h-2 rounded-full bg-emerald-400";
+      } else if (status === "connecting") {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse";
+        txt.textContent = "서버 연결 중...";
+        badge.className = "px-3 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-amber-700/60 flex items-center gap-2 text-xs font-bold text-amber-300 cursor-pointer transition-colors";
+        hudDot.className = "w-2 h-2 rounded-full bg-amber-400";
+      } else if (status === "solo_beta") {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]";
+        txt.textContent = "솔로플레이 베타";
+        badge.className = "px-3 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-emerald-700/60 flex items-center gap-2 text-xs font-bold text-emerald-300 cursor-pointer transition-colors";
+        hudDot.className = "w-2 h-2 rounded-full bg-emerald-400";
+      } else if (status === "needs_script") {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400";
+        txt.textContent = "솔로 (스크립트 업데이트 필요)";
+        badge.className = "px-3 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-amber-700/60 flex items-center gap-2 text-xs font-bold text-amber-300 cursor-pointer transition-colors";
+        hudDot.className = "w-2 h-2 rounded-full bg-amber-400";
+      } else if (status === "solo") {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400";
+        txt.textContent = "솔로 플레이";
+        badge.className = "px-3 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-amber-700/60 flex items-center gap-2 text-xs font-bold text-amber-300 cursor-pointer transition-colors";
+        hudDot.className = "w-2 h-2 rounded-full bg-amber-400";
+      } else {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse";
+        txt.textContent = "솔로 (재연결 대기)";
+        badge.className = "px-3 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-amber-700/60 flex items-center gap-2 text-xs font-bold text-amber-300 cursor-pointer transition-colors";
+        hudDot.className = "w-2 h-2 rounded-full bg-amber-400";
+      }
+      const mStat = document.getElementById("srv-modal-status");
+      if (mStat) {
+        if (status === "online") mStat.textContent = `● WebSocket 서버 연결 · 접속자 ${Math.max(1, serverOnlineCount)}명${serverPingMs != null ? ` · ${serverPingMs}ms` : ""}`;
+        else if (status === "relay") mStat.textContent = `● Apps Script 릴레이 연결 · 접속자 ${Math.max(1, serverOnlineCount)}명${serverPingMs != null ? ` · ${serverPingMs}ms` : ""}`;
+        else if (status === "connecting") mStat.textContent = "◌ 서버에 연결하는 중...";
+        else if (status === "retry") mStat.textContent = "◌ 연결 끊김 — 자동 재연결 대기 중";
+        else if (status === "needs_script") mStat.textContent = "○ Apps Script를 최신 버전으로 1회 배포하면 별도 서버 없이 멀티플레이 가능 (Docs 연동 → 스크립트 복사)";
+        else mStat.textContent = "○ 솔로 모드 (Apps Script 배포 또는 서버 주소 입력 시 멀티플레이)";
+      }
+      notifyParentNetStatus(status === "relay" ? "online" : status);
+    }
+
+    function openServerModal() {
+      serverModalOpen = true;
+      game.codes = {};
+      game.mouse.leftDown = false;
+      game.aim.active = false;
+      const inp = document.getElementById("srv-url-input");
+      if (inp) inp.value = configuredServerUrl || "";
+      setNetBadge(lastNetStatus);
+      document.getElementById("server-modal").classList.remove("hidden");
+      if (inp) setTimeout(() => inp.focus(), 20);
+    }
+
+    function closeServerModal() {
+      serverModalOpen = false;
+      document.getElementById("server-modal").classList.add("hidden");
+    }
+
+    function notifyParentServerUrlChanged(url, isManualSolo = false) {
+      if (window.parent && window.parent !== window) {
+        try { window.parent.postMessage({ type: "GAME_SERVER_URL_CHANGED", url, manualSolo: !!isManualSolo }, "*"); } catch (_) {}
+      }
+    }
+
+    function applyServerUrlFromModal() {
+      const inp = document.getElementById("srv-url-input");
+      const raw = inp ? inp.value.trim() : "";
+      if (!raw) {
+        configuredServerUrl = "";
+        manualSolo = false;
+        if (!WIKI_EMBED) safeSetStorage(SERVER_URL_STORAGE_KEY, "");
+        notifyParentServerUrlChanged("", false);
+        closeServerModal();
+        connectServer();
+        return;
+      }
+      const parsed = normalizeServerUrl(raw);
+      if (!parsed) {
+        const st = document.getElementById("srv-modal-status");
+        if (st) st.textContent = "❌ 올바른 https:// 또는 wss:// 서버 주소를 입력하세요.";
+        return;
+      }
+      configuredServerUrl = parsed.raw;
+      manualSolo = false;
+      if (!WIKI_EMBED) safeSetStorage(SERVER_URL_STORAGE_KEY, configuredServerUrl);
+      notifyParentServerUrlChanged(configuredServerUrl, false);
+      closeServerModal();
+      connectServer();
+    }
+
+    function switchToSoloFromModal() {
+      configuredServerUrl = "";
+      manualSolo = true;
+      if (!WIKI_EMBED) safeSetStorage(SERVER_URL_STORAGE_KEY, "");
+      notifyParentServerUrlChanged("", true);
+      closeServerModal();
+      connectServer();
+    }
+
+    async function testServerFromModal() {
+      const inp = document.getElementById("srv-url-input");
+      const st = document.getElementById("srv-modal-status");
+      const raw = (inp ? inp.value.trim() : "") || configuredServerUrl || ((location.protocol === "http:" || location.protocol === "https:") ? location.origin : "");
+      const parsed = normalizeServerUrl(raw);
+      if (!parsed) {
+        if (st) st.textContent = "❌ 확인할 서버 주소를 입력하세요.";
+        return;
+      }
+      if (st) st.textContent = "◌ 서버 상태 확인 중...";
+      try {
+        const t0 = performance.now();
+        const res = await fetch(parsed.healthUrl, { cache: "no-store" });
+        const data = await res.json();
+        const rtt = Math.max(1, Math.round(performance.now() - t0));
+        if (data && data.ok) {
+          if (st) st.textContent = `✓ 정상 작동 · 접속자 ${data.players ?? 0}명 · 마물 ${data.monsters ?? 0}마리 · ${rtt}ms`;
+        } else {
+          if (st) st.textContent = "❌ 서버 응답 형식이 올바르지 않습니다.";
+        }
+      } catch (_) {
+        if (st) st.textContent = "❌ 서버에 연결할 수 없습니다 (슬립 깨우는 중이거나 주소 확인 필요).";
+      }
+    }
+
+    function clearNetTimers() {
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+    }
+
+    function handleServerMessage(msg) {
+      if (!msg || typeof msg.type !== "string") return;
+
+      if (msg.type === "welcome") {
+        myServerId = msg.id;
+        if (typeof msg.online === "number") {
+          serverOnlineCount = msg.online;
+          setNetBadge(netTransport === "apps_script" ? "relay" : "online");
+        }
+      } else if (msg.type === "online_count") {
+        serverOnlineCount = Number(msg.count) || 0;
+        if (onlineMode) setNetBadge(netTransport === "apps_script" ? "relay" : "online");
+      } else if (msg.type === "pong") {
+        if (typeof msg.t === "number") serverPingMs = Math.max(1, Date.now() - msg.t);
+        if (typeof msg.online === "number") serverOnlineCount = msg.online;
+        if (onlineMode) setNetBadge("online");
+      } else if (msg.type === "world") {
+        const seen = new Set();
+        for (const p of (msg.players || [])) {
+          if (p.id === myServerId) continue;
+          seen.add(p.id);
+          const prev = remotePlayers.get(p.id);
+          const tx = Number(p.x) || 0;
+          const ty = Number(p.y) || 0;
+          const snapMax = netTransport === "apps_script" ? 420 : 260;
+          const snapDist = prev ? Math.hypot(tx - prev.x, ty - prev.y) : Infinity;
+          p.tx = tx;
+          p.ty = ty;
+          p.tvx = Number(p.vx) || 0;
+          p.tvy = Number(p.vy) || 0;
+          p.snapAge = 0;
+          if (prev && snapDist < snapMax) {
+            p.x = prev.x;
+            p.y = prev.y;
+          } else {
+            p.x = tx;
+            p.y = ty;
+          }
+          const dir = p.dir || "down";
+          p.lastFlipX = typeof p.lastFlipX === "boolean"
+            ? p.lastFlipX
+            : (dir === "left" ? true : dir === "right" ? false : (prev ? !!prev.lastFlipX : false));
+          p.runPhase = prev ? (prev.runPhase || 0) : 0;
+          p.atkAnimTimer = prev ? (prev.atkAnimTimer || 0) : 0;
+          p.atkAnimMax = prev ? (prev.atkAnimMax || 18) : 18;
+          p.atkAng = prev ? (prev.atkAng || 0) : 0;
+          p.atkIsUlt = prev ? !!prev.atkIsUlt : false;
+          p.atkCombo = prev ? (prev.atkCombo || 0) : 0;
+          p.atkCharId = prev ? prev.atkCharId : p.charId;
+          p.turnSquash = (prev && prev.lastFlipX !== p.lastFlipX && p.moving) ? 6 : (prev ? (prev.turnSquash || 0) : 0);
+          p.landSquash = (prev && (prev.dodge || prev.dashing) && !(p.dodge || p.dashing)) ? 6 : (prev ? (prev.landSquash || 0) : 0);
+          remotePlayers.set(p.id, p);
+        }
+        for (const k of remotePlayers.keys()) if (!seen.has(k)) remotePlayers.delete(k);
+
+        if (Array.isArray(msg.monsters)) {
+          if (isRelayHost()) {
+            // Host keeps authoritative smooth local coordinates, only syncs remote damage/kills
+            const srvMap = new Map(msg.monsters.map(sm => [sm.id, sm]));
+            for (let i = game.monsters.length - 1; i >= 0; i--) {
+              const lm = game.monsters[i];
+              const sm = srvMap.get(lm.id);
+              if (sm) {
+                lm._syncSeen = true;
+                if (sm.hp < lm.hp) {
+                  lm.hp = sm.hp;
+                  lm.hit = 8;
+                }
+                if (sm.stun > lm.stun) lm.stun = sm.stun;
+                if (sm.slow > lm.slow) lm.slow = sm.slow;
+              } else if (lm._syncSeen) {
+                game.monsters.splice(i, 1);
+              }
+            }
+          } else {
+            const prevMap = new Map(game.monsters.map(m => [m.id, m]));
+            const snapMax = netTransport === "apps_script" ? 420 : 260;
+            game.monsters = msg.monsters.map(m => {
+              const prev = prevMap.get(m.id);
+              const tx = Number(m.x) || 0;
+              const ty = Number(m.y) || 0;
+              const snapDist = prev ? Math.hypot(tx - prev.x, ty - prev.y) : Infinity;
+              const x = (prev && snapDist < snapMax) ? prev.x : tx;
+              const y = (prev && snapDist < snapMax) ? prev.y : ty;
+              const prevTx = prev ? (typeof prev.tx === "number" ? prev.tx : prev.x) : tx;
+              const prevTy = prev ? (typeof prev.ty === "number" ? prev.ty : prev.y) : ty;
+              const vx = prev ? (tx - prevTx) : 0;
+              const vy = prev ? (ty - prevTy) : 0;
+              const tookRemoteHit = prev && m.hp < prev.hp;
+              return {
+                ...m,
+                x, y, tx, ty,
+                _syncSeen: true,
+                spd: m.spd || getMonsterSpeed(m.kind),
+                hit: tookRemoteHit ? 8 : (prev ? Math.max(0, (prev.hit || 0) - 1) : 0),
+                slamCd: prev && typeof prev.slamCd === "number" ? prev.slamCd : 140,
+                vx,
+                vy,
+                lastFlipX: Math.abs(vx) > 0.08 ? vx < 0 : (prev ? !!prev.lastFlipX : false),
+                animPhase: prev && typeof prev.animPhase === "number" ? prev.animPhase : Math.random() * 6,
+                atkAnimTimer: prev ? (prev.atkAnimTimer || 0) : 0,
+                atkAnimMax: prev ? (prev.atkAnimMax || 18) : 18,
+                atkAng: prev ? (prev.atkAng || 0) : 0,
+                slamImpactTimer: prev ? (prev.slamImpactTimer || 0) : 0,
+                slamProg: prev ? (prev.slamProg || 0) : 0,
+                atkCd: 0, phase: prev ? prev.phase : Math.random() * 6
+              };
+            });
+          }
+        }
+      } else if (msg.type === "skill") {
+        const ch = CHARACTERS.find(c => c.id === msg.charId);
+        const rp = msg.from ? remotePlayers.get(msg.from) : null;
+        if (rp) {
+          rp.atkAnimMax = msg.isUlt ? 28 : 18;
+          rp.atkAnimTimer = rp.atkAnimMax;
+          rp.atkAng = Math.atan2(msg.dy || 0, msg.dx || 1);
+          rp.atkIsUlt = !!msg.isUlt;
+          rp.atkCombo = ((rp.atkCombo || 0) + 1) % 2;
+          rp.atkCharId = msg.charId;
+          if (Math.abs(msg.dx || 0) > 0.15) rp.lastFlipX = msg.dx < 0;
+        }
+        if (ch) spawnRemoteSkillVfx(ch, msg.isUlt, msg.x, msg.y, msg.dx, msg.dy, msg.mag);
+      } else if (msg.type === "trail_spawn") {
+        game.effects.push({
+          type: msg.kind === "obstacle" ? "obstacle" : "clone",
+          owner: "remote",
+          x: msg.x, y: msg.y, life: 240, maxLife: 240,
+          char: CHARACTERS.find(c => c.id === msg.charId) || CHARACTERS[4],
+          dir: msg.dir || "down",
+          lastFlipX: typeof msg.lastFlipX === "boolean" ? msg.lastFlipX : msg.dir === "left",
+          nick: msg.nick || "서연우"
+        });
+      } else if (msg.type === "boss_slam") {
+        game.effects.push({
+          type: "bossSlam",
+          x: Number(msg.x) || 0,
+          y: Number(msg.y) || 0,
+          r: Number(msg.r) || 135,
+          life: 36,
+          maxLife: 36,
+          dmg: Number(msg.dmg) || 95
+        });
+      } else if (msg.type === "monster_killed") {
+        const pl = game.player;
+        pl.kills++;
+        const mIdx = game.monsters.findIndex(m => m.id === msg.mid);
+        if (mIdx >= 0) game.monsters.splice(mIdx, 1);
+        const killRefund = pl.char.ult.charge.killRefund || 0;
+        if (killRefund > 0) refundUlt(killRefund, false);
+        game.drops.push({ x: msg.x, y: msg.y, type: "xp", val: msg.xp });
+        const isBoss = msg.kind === "boss";
+        if (isBoss || Math.random() < 0.45) game.drops.push({ x: msg.x + 16, y: msg.y, type: "heal", val: isBoss ? 380 : 150 });
+        VFX_ENGINE.spawnKillExplosion(game.particles, msg.x, msg.y, isBoss ? "#FACC15" : "#FB7185", isBoss);
+        VFX_ENGINE.addShake(game.vfx, isBoss ? 24 : 6.5);
+        if (isBoss) {
+          game.bossRespawnTick = game.tick + 1200;
+          game.effects.push(VFX_ENGINE.makePillarEffect(msg.x, msg.y, "#FACC15", 72, 48));
+          VFX_ENGINE.addFlash(game.vfx, "#FDE047", 0.25);
+          VFX_ENGINE.addHitstop(game.vfx, 3);
+          showToast("🏆 위례 중앙광장 [거대 랍스터 괴수] 처치!");
+        }
+      } else if (msg.type === "monster_fx") {
+        const mIdx = game.monsters.findIndex(m => m.id === msg.mid);
+        if (mIdx >= 0) game.monsters.splice(mIdx, 1);
+        const isBoss = msg.kind === "boss";
+        VFX_ENGINE.spawnKillExplosion(game.particles, msg.x, msg.y, isBoss ? "#FACC15" : "#FB7185", isBoss);
+        if (isBoss) {
+          game.bossRespawnTick = game.tick + 1200;
+          game.effects.push(VFX_ENGINE.makePillarEffect(msg.x, msg.y, "#FACC15", 72, 48));
+          VFX_ENGINE.addFlash(game.vfx, "#FDE047", 0.22);
+        }
+      } else if (msg.type === "pvp_hit") {
+        const pl = game.player;
+        if (pl.dead || WIRYE_MAP.isSafeZone(pl.x, pl.y)) return;
+        if (isPlayerInvuln(pl)) {
+          addFloatText(pl.x, pl.y - 36, "회피!", "#FACC15");
+          VFX_ENGINE.spawnHitSparks(game.particles, pl.x, pl.y, "#FACC15", 8, 4.8);
+          if (pl.char.ult.charge.dodgeRefund) refundUlt(pl.char.ult.charge.dodgeRefund, false);
+          return;
+        }
+        pl.hp -= msg.dmg;
+        pl.lastCombatTick = game.tick;
+        pl.hitFlash = 8;
+        VFX_ENGINE.addShake(game.vfx, 9, msg.kx ? Math.sign(msg.kx) : 0, msg.ky ? Math.sign(msg.ky) : 0);
+        VFX_ENGINE.addDmgVignette(game.vfx, 0.36);
+        VFX_ENGINE.spawnHitSparks(game.particles, pl.x, pl.y, "#FB7185", 10, 5.5);
+        if (pl.char.ult.charge.tankRefund) refundUlt(pl.char.ult.charge.tankRefund, false);
+        if (msg.stun) pl.stunTimer = Math.max(pl.stunTimer, msg.stun);
+        if (msg.slow) pl.slowTimer = Math.max(pl.slowTimer, msg.slow);
+        if (msg.kx || msg.ky) moveWithSlide(pl, msg.kx * 2.4, msg.ky * 2.4, isSolidForPlayer, 12);
+        addFloatText(pl.x, pl.y - 36, `-${msg.dmg} (${msg.fromNick})`, "#FB7185", msg.dmg >= 110);
+        if (pl.hp <= 0) {
+          pl.hp = 0; pl.dead = true;
+          document.getElementById("respawn-modal").classList.remove("hidden");
+        }
+      } else if (msg.type === "ally_heal") {
+        const pl = game.player;
+        if (!pl.dead && Math.hypot(pl.x - msg.x, pl.y - msg.y) <= msg.r) {
+          pl.hp = Math.min(pl.maxHp, pl.hp + msg.amt);
+          VFX_ENGINE.spawnHealParticles(game.particles, pl.x, pl.y, 48, 10);
+          addFloatText(pl.x, pl.y - 36, `+${msg.amt} 힐 (${msg.fromNick})`, "#4ADE80");
+        }
+      } else if (msg.type === "chat") {
+        appendChat(msg.nick, msg.text, false);
+      } else if (msg.type === "system") {
+        appendChat("", msg.text, true);
+        showToast(msg.text);
+      }
+    }
+
+    function sendRelaySyncViaParent(payload) {
+      return new Promise((resolve) => {
+        if (!window.parent || window.parent === window) { resolve(null); return; }
+        const reqId = "rr_" + (++relayReqSeq);
+        const timer = setTimeout(() => {
+          relayPending.delete(reqId);
+          resolve(null);
+        }, 8000);
+        relayPending.set(reqId, { resolve, timer });
+        try {
+          window.parent.postMessage({ type: "GAME_RELAY_SYNC", reqId, payload }, "*");
+        } catch (_) {
+          clearTimeout(timer);
+          relayPending.delete(reqId);
+          resolve(null);
+        }
+      });
+    }
+
+    function scheduleRelaySync(delayMs = 300) {
+      if (netTransport !== "apps_script") return;
+      if (relayTimer) clearTimeout(relayTimer);
+      relayTimer = setTimeout(() => {
+        relayTimer = null;
+        runRelaySync();
+      }, delayMs);
+    }
+
+    async function runRelaySync() {
+      if (netTransport !== "apps_script" || relayInFlight || externalPaused) return;
+      relayInFlight = true;
+      const events = relayOutbox.splice(0, 20);
+      const pl = game.player;
+      const payload = {
+        mode: "game_sync",
+        cid: relayClientId,
+        since: relaySeq,
+        events,
+        player: gameRunning ? {
+          charId: pl.char.id, nick: pl.nick,
+          x: Math.round(pl.x), y: Math.round(pl.y),
+          vx: Number((pl.lastVx || 0).toFixed(2)),
+          vy: Number((pl.lastVy || 0).toFixed(2)),
+          dir: pl.dir, lastFlipX: !!pl.lastFlipX, moving: !!pl.moving,
+          hp: Math.round(pl.hp), maxHp: Math.round(pl.maxHp), lvl: pl.lvl,
+          giraffe: pl.giraffeTimer > 0, berserk: pl.berserkTimer > 0,
+          dodge: pl.dodgeTimer > 0, dashing: pl.uDashTimer > 0, dead: !!pl.dead
+        } : null
+      };
+      if (gameRunning && (isRelayHost() || !relayHostId)) {
+        payload.hostMonsters = game.monsters.slice(0, 22).map(m => ({
+          id: m.id, kind: m.kind, name: m.name,
+          x: Math.round(m.x), y: Math.round(m.y),
+          hp: Math.round(m.hp), maxHp: m.maxHp, r: m.r, dmg: m.dmg, xp: m.xp,
+          stun: m.stun > 0 ? 1 : 0, slow: m.slow > 0 ? 1 : 0
+        }));
+      }
+
+      const t0 = performance.now();
+      const res = await sendRelaySyncViaParent(payload);
+      const rtt = Math.max(1, Math.round(performance.now() - t0));
+      relayInFlight = false;
+      if (netTransport !== "apps_script") return;
+
+      if (res && res.ok) {
+        if (res.busy) {
+          relayOutbox = events.concat(relayOutbox).slice(0, 25);
+          scheduleRelaySync(250);
+          return;
+        }
+        serverPingMs = rtt;
+        const prevHost = relayHostId;
+        relayHostId = res.hostId || "";
+        if (typeof res.seq === "number" && res.seq > relaySeq) relaySeq = res.seq;
+        if (typeof res.online === "number") serverOnlineCount = res.online;
+        if (res.bossRespawnAt && res.bossRespawnAt > Date.now()) {
+          game.bossRespawnTick = game.tick + Math.round(((res.bossRespawnAt - Date.now()) / 1000) * 60);
+        }
+        if (gameRunning) {
+          handleServerMessage({ type: "world", players: res.players || [], monsters: res.monsters || [] });
+          if (Array.isArray(res.events)) {
+            for (const ev of res.events) {
+              if (!ev || !ev.type) continue;
+              if (ev.from === myServerId && (ev.type === "skill" || ev.type === "trail_spawn" || ev.type === "boss_slam" || ev.type === "ally_heal")) {
+                continue;
+              }
+              if (ev.type === "hit_player" || ev.type === "pvp_hit") {
+                if (ev.tid && ev.tid !== myServerId) continue;
+                handleServerMessage({ ...ev, type: "pvp_hit" });
+                continue;
+              }
+              if (ev.type === "monster_killed" && Array.isArray(ev.rewardIds) && !ev.rewardIds.includes(myServerId)) {
+                handleServerMessage({ type: "monster_fx", mid: ev.mid, kind: ev.kind, x: ev.x, y: ev.y });
+                continue;
+              }
+              handleServerMessage(ev);
+            }
+          }
+          if (isRelayHost() && prevHost !== myServerId && game.monsters.length === 0) {
+            spawnLocalMonsters();
+          }
+        }
+        setNetBadge("relay");
+        if (relayOutbox.length > 0) scheduleRelaySync(180);
+        else if (gameRunning) scheduleRelaySync(Math.max(180, 480 - rtt));
+        else scheduleRelaySync(3200);
+      } else {
+        scheduleRelaySync(1500);
+      }
+    }
+
+    function stopAppsScriptRelay(sendLeave = false) {
+      if (relayTimer) { clearTimeout(relayTimer); relayTimer = null; }
+      for (const [reqId, entry] of relayPending) {
+        clearTimeout(entry.timer);
+        entry.resolve(null);
+      }
+      relayPending.clear();
+      relayInFlight = false;
+      relayOutbox = [];
+      if (sendLeave && netTransport === "apps_script" && window.parent && window.parent !== window) {
+        try { window.parent.postMessage({ type: "GAME_RELAY_LEAVE", cid: relayClientId }, "*"); } catch (_) {}
+      }
+      if (netTransport === "apps_script") {
+        netTransport = "none";
+        onlineMode = false;
+        remotePlayers.clear();
+        serverPingMs = null;
+        relayHostId = "";
+      }
+    }
+
+    function startAppsScriptRelay() {
+      stopAppsScriptRelay(false);
+      if (ws) {
+        ws._superseded = true;
+        try { ws.close(); } catch (_) {}
+        ws = null;
+      }
+      clearNetTimers();
+      netTransport = "apps_script";
+      onlineMode = true;
+      myServerId = relayClientId;
+      relaySeq = 0;
+      relayHostId = "";
+      relayOutbox = [];
+      syncChatModeUI();
+      setNetBadge("relay");
+      if (gameRunning) {
+        const pl = game.player;
+        if (isRelayHost() || !relayHostId) spawnLocalMonsters();
+        wsSend({ type: "join", charId: pl.char.id, nick: pl.nick, x: pl.x, y: pl.y, dir: pl.dir, lastFlipX: pl.lastFlipX, hp: pl.hp, maxHp: pl.maxHp, lvl: pl.lvl });
+        showToast("🌐 Google Apps Script 멀티플레이 릴레이 연결됨!");
+        scheduleRelaySync(20);
+      } else {
+        scheduleRelaySync(80);
+      }
+    }
+
+    function connectServer(overrideUrl) {
+      if (typeof overrideUrl === "string") {
+        configuredServerUrl = overrideUrl.trim();
+        manualSolo = !configuredServerUrl;
+      }
+      clearNetTimers();
+      stopAppsScriptRelay(true);
+
+      if (ws) {
+        ws._superseded = true;
+        try { ws.close(); } catch (_) {}
+        ws = null;
+      }
+
+      netTransport = "none";
+      onlineMode = false;
+      remotePlayers.clear();
+      serverPingMs = null;
+
+      if (SOLO_BETA) {
+        setNetBadge("solo_beta");
+        syncChatModeUI();
+        return;
+      }
+
+      if (manualSolo) {
+        activeTargetWsUrl = "";
+        setNetBadge("solo");
+        syncChatModeUI();
+        if (gameRunning && game.monsters.length === 0) spawnLocalMonsters();
+        return;
+      }
+
+      let wsUrl = "";
+      if (configuredServerUrl) {
+        const parsed = normalizeServerUrl(configuredServerUrl);
+        if (parsed) wsUrl = parsed.wsUrl;
+      } else if (!WIKI_EMBED && (location.protocol === "http:" || location.protocol === "https:")) {
+        const wsProto = location.protocol === "https:" ? "wss:" : "ws:";
+        wsUrl = `${wsProto}//${location.host}`;
+      }
+
+      activeTargetWsUrl = wsUrl;
+      if (!wsUrl) {
+        if (WIKI_EMBED && relayAvailable) {
+          startAppsScriptRelay();
+          return;
+        }
+        setNetBadge(relayNeedsScriptUpdate ? "needs_script" : "solo");
+        syncChatModeUI();
+        if (gameRunning && game.monsters.length === 0) spawnLocalMonsters();
+        return;
+      }
+
+      setNetBadge("connecting");
+      let sock;
+      try {
+        sock = new WebSocket(wsUrl);
+      } catch (_) {
+        setNetBadge("solo");
+        syncChatModeUI();
+        return;
+      }
+      ws = sock;
+
+      sock.onopen = () => {
+        if (sock._superseded) return;
+        netTransport = "ws";
+        onlineMode = true;
+        reconnectAttempt = 0;
+        syncChatModeUI();
+        setNetBadge("online");
+        pingTimer = setInterval(() => {
+          if (sock.readyState === WebSocket.OPEN) {
+            wsSend({ type: "ping", t: Date.now() });
+          }
+        }, 15000);
+        wsSend({ type: "ping", t: Date.now() });
+        if (gameRunning) {
+          const pl = game.player;
+          game.monsters = [];
+          wsSend({ type: "join", charId: pl.char.id, nick: pl.nick, x: pl.x, y: pl.y, dir: pl.dir, lastFlipX: pl.lastFlipX, hp: pl.hp, maxHp: pl.maxHp, lvl: pl.lvl });
+          showToast("🌐 실시간 멀티플레이 서버에 연결되었습니다!");
+        }
+      };
+
+      sock.onmessage = (ev) => {
+        if (sock._superseded) return;
+        let msg;
+        try { msg = JSON.parse(ev.data); } catch (_) { return; }
+        handleServerMessage(msg);
+      };
+
+      sock.onclose = () => {
+        if (sock._superseded) return;
+        clearNetTimers();
+        const wasOnline = onlineMode;
+        if (netTransport === "ws") netTransport = "none";
+        onlineMode = false;
+        remotePlayers.clear();
+        serverPingMs = null;
+        serverOnlineCount = 0;
+        syncChatModeUI();
+        if (gameRunning && wasOnline) {
+          spawnLocalMonsters();
+          showToast("서버 연결이 끊겨 솔로 모드로 전환되었습니다 (재연결 시도 중)");
+        }
+        if (!manualSolo && activeTargetWsUrl) {
+          setNetBadge("retry");
+          const delay = Math.min(10000, Math.round(2000 * Math.pow(1.5, reconnectAttempt++)));
+          reconnectTimer = setTimeout(() => connectServer(), delay);
+        } else {
+          setNetBadge("solo");
+        }
+      };
+    }
+
+    // =========================================================================
+    // 3. GAME STATE & CORE ENGINE
+    // =========================================================================
+    const spawnPoints = WIRYE_MAP.getMonsterSpawnPoints();
+    let selectedCharId = CHARACTERS[0].id;
+    let gameRunning = false;
+
+    // Desktop defaults cleanly to PC controls (touch joystick hidden on desktop)
+    const isTouchDevice = ("ontouchstart" in window || navigator.maxTouchPoints > 0) &&
+      !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    let inputMode = isTouchDevice ? "touch" : "pc";
+
+    const game = {
+      tick: 0, bossRespawnTick: 0,
+      vfx: VFX_ENGINE.createVfxState(),
+      player: {
+        x: WIRYE_MAP.SPAWN_X, y: WIRYE_MAP.SPAWN_Y, dir: "down", moving: false,
+        lastFlipX: false, runPhase: 0, stepSoundBeat: 0, turnSquash: 0, landSquash: 0,
+        atkAnimTimer: 0, atkAnimMax: 18, atkAng: 0, atkIsUlt: false, atkCombo: 0, atkCharId: "choi_yul", hitFlash: 0,
+        char: CHARACTERS[0], nick: "최율",
+        hp: 1000, maxHp: 1000, lagHpPct: 100,
+        lvl: 1, xp: 0, nextXp: 70, kills: 0,
+        atkCd: 0, ultCd: 0, ultMaxCd: 450, stunTimer: 0, slowTimer: 0,
+        giraffeTimer: 0, berserkTimer: 0, trailTimer: 0, trailAcc: 0,
+        trailLastX: WIRYE_MAP.SPAWN_X, trailLastY: WIRYE_MAP.SPAWN_Y,
+        dodgeTimer: 0, dashVx: 0, dashVy: 0,
+        uDashTimer: 0, uDashCd: 0, uDashMaxCd: 108, uDashVx: 0, uDashVy: 0,
+        castRefundUsed: 0, lastCombatTick: 0,
+        dead: false
+      },
+      joy: { dx: 0, dy: 0 },
+      codes: {},
+      mouse: { x: 0, y: 0, inside: false, leftDown: false },
+      aim: { active: false, isUlt: false, dx: 1, dy: 0, mag: 0 },
+      monsters: [],
+      drops: [],
+      effects: [],
+      particles: [],
+      floats: [],
+      toastTimer: 0
+    };
+
+    const canvas = document.getElementById("game-canvas");
+    const ctx = canvas.getContext("2d");
+    const miniCanvas = document.getElementById("minimap");
+    const mctx = miniCanvas.getContext("2d");
+
+    function applyInputModeUI() {
+      const pcHud = document.getElementById("pc-hud");
+      const touchHud = document.getElementById("touch-hud");
+      const lbl = document.getElementById("input-mode-lbl");
+      if (inputMode === "pc") {
+        pcHud.classList.remove("hidden");
+        touchHud.classList.add("hidden");
+        lbl.textContent = "🖱 PC";
+        canvas.classList.add("cursor-crosshair");
+      } else {
+        pcHud.classList.add("hidden");
+        touchHud.classList.remove("hidden");
+        lbl.textContent = "📱 터치";
+        canvas.classList.remove("cursor-crosshair");
+      }
+    }
+
+    let viewCssW = window.innerWidth || 1280;
+    let viewCssH = window.innerHeight || 720;
+    let canvasDpr = 2;
+
+    function getCameraZoom() {
+      const W = viewCssW || 1280;
+      const H = viewCssH || 580;
+      return Math.max(0.62, Math.min(0.96, Math.min(W / 1600, H / 820)));
+    }
+
+    function getCamera() {
+      const W = viewCssW || 1280;
+      const H = viewCssH || 720;
+      const zoom = getCameraZoom();
+      const viewW = W / zoom;
+      const viewH = H / zoom;
+      const pl = game.player;
+      const maxCamX = Math.max(0, WIRYE_MAP.WORLD_W - viewW);
+      const maxCamY = Math.max(0, WIRYE_MAP.WORLD_H - viewH);
+      const baseCamX = viewW >= WIRYE_MAP.WORLD_W ? (WIRYE_MAP.WORLD_W - viewW) / 2 : Math.max(0, Math.min(maxCamX, pl.x - viewW / 2));
+      const baseCamY = viewH >= WIRYE_MAP.WORLD_H ? (WIRYE_MAP.WORLD_H - viewH) / 2 : Math.max(0, Math.min(maxCamY, pl.y - viewH / 2));
+      return { camX: baseCamX, camY: baseCamY, viewW, viewH, zoom };
+    }
+
+    function getBasicCdFrames(pl) {
+      const ch = pl.char;
+      let sec = ch.basic.cd;
+      if (ch.id === "jang_kijun" && pl.giraffeTimer > 0 && ch.basic.giraffeCd) sec = ch.basic.giraffeCd;
+      if (ch.id === "kim_hajin" && pl.berserkTimer > 0 && ch.basic.berserkCd) sec = ch.basic.berserkCd;
+      return Math.round(sec * 60);
+    }
+
+    function getUltMaxCdFrames(pl) {
+      return Math.round(pl.char.ult.cd * 60);
+    }
+
+    function refundUlt(sec, useCastCap = false) {
+      const pl = game.player;
+      if (!sec || sec <= 0 || pl.ultCd <= 0) return;
+      let addFrames = sec * 60;
+      if (useCastCap) {
+        const capFrames = 0.9 * 60;
+        const remainCap = Math.max(0, capFrames - pl.castRefundUsed);
+        addFrames = Math.min(addFrames, remainCap);
+        pl.castRefundUsed += addFrames;
+      }
+      if (addFrames > 0) {
+        pl.ultCd = Math.max(0, pl.ultCd - addFrames);
+      }
+    }
+
+    function isPlayerInvuln(pl) {
+      return pl.dodgeTimer > MOVEMENT_CONFIG.player.dashIframeMinTimer ||
+        pl.uDashTimer > MOVEMENT_CONFIG.player.universalDashIframeMinTimer;
+    }
+
+    function isSolid(wx, wy, rad = 12) {
+      if (WIRYE_MAP.isSolid(wx, wy, rad)) return true;
+      for (const e of game.effects) {
+        if (e.type === "obstacle" && Math.abs(wx - e.x) < 16 + rad && Math.abs(wy - e.y) < 16 + rad) return true;
+      }
+      return false;
+    }
+
+    function isSolidForPlayer(wx, wy, rad = 12) {
+      if (WIRYE_MAP.isSolid(wx, wy, rad)) return true;
+      const pl = game.player;
+      for (const e of game.effects) {
+        if (e.type !== "obstacle") continue;
+        // Seo Yeonwoo passes cleanly through his own spawned obstacles
+        if (e.owner === "self") continue;
+        if (Math.abs(wx - e.x) < 16 + rad && Math.abs(wy - e.y) < 16 + rad) {
+          if (Math.abs(pl.x - e.x) < 16 + rad && Math.abs(pl.y - e.y) < 16 + rad) {
+            const curD2 = (pl.x - e.x) * (pl.x - e.x) + (pl.y - e.y) * (pl.y - e.y);
+            const nextD2 = (wx - e.x) * (wx - e.x) + (wy - e.y) * (wy - e.y);
+            if (nextD2 > curD2) continue;
+          }
+          return true;
+        }
+      }
+      return false;
+    }
+
+    const MONSTER_TYPES = [
+      { kind: "slime", name: "변이 슬라임", hp: 155, dmg: 34, xp: 30, r: 16 },
+      { kind: "wolf", name: "촉수 마견", hp: 230, dmg: 50, xp: 50, r: 18 },
+      { kind: "golem", name: "균열 골렘", hp: 390, dmg: 72, xp: 90, r: 22 },
+      { kind: "boss", name: "거대 랍스터 괴수", hp: 1500, dmg: 105, xp: 360, r: 34 }
+    ];
+
+    function pushLocalMonster(mx, my) {
+      const idx = my < 15000 ? (Math.random() < 0.35 ? 1 : 2) : (Math.random() < 0.5 ? 0 : 1);
+      const t = MONSTER_TYPES[idx];
+      game.monsters.push({
+        id: "lm_" + Math.random().toString(36).slice(2, 7),
+        ...t, spd: getMonsterSpeed(t.kind),
+        x: mx, y: my, maxHp: t.hp,
+        hit: 0, stun: 0, slow: 0, vx: 0, vy: 0, atkCd: 0, slamCd: 140, phase: Math.random() * 6
+      });
+    }
+
+    function isTooCloseToLocalMonster(mx, my, minDist = 340) {
+      const minSq = minDist * minDist;
+      for (const m of game.monsters) {
+        const dx = m.x - mx, dy = m.y - my;
+        if (dx * dx + dy * dy < minSq) return true;
+      }
+      return false;
+    }
+
+    function maintainLocalMonsters() {
+      if (onlineMode) return;
+      const pl = game.player;
+      for (let i = game.monsters.length - 1; i >= 0 && game.monsters.length > 15; i--) {
+        const m = game.monsters[i];
+        if (m.kind === "boss") continue;
+        if (Math.hypot(m.x - pl.x, m.y - pl.y) > 2800) game.monsters.splice(i, 1);
+      }
+      let near = 0;
+      for (const m of game.monsters) {
+        if (m.kind !== "boss" && Math.hypot(m.x - pl.x, m.y - pl.y) <= 2100) near++;
+      }
+      let tries = 0;
+      while (near < 5 && game.monsters.length < 20 && tries++ < 24) {
+        const pt = WIRYE_MAP.findSpawnNear(pl.x, pl.y, 750, 1950, 22);
+        if (!pt || isTooCloseToLocalMonster(pt.x, pt.y, 340)) continue;
+        pushLocalMonster(pt.x, pt.y);
+        near++;
+      }
+      if (!game.monsters.some(m => m.kind === "boss") && game.tick >= (game.bossRespawnTick || 0)) {
+        const b = MONSTER_TYPES[3];
+        game.monsters.push({
+          id: "lboss", ...b, spd: getMonsterSpeed("boss"),
+          x: WIRYE_MAP.BOSS_X, y: WIRYE_MAP.BOSS_Y, maxHp: b.hp,
+          hit: 0, stun: 0, slow: 0, vx: 0, vy: 0, atkCd: 0, slamCd: 160, phase: 0
+        });
+      }
+    }
+
+    function spawnLocalMonsters() {
+      if (onlineMode) return;
+      let normalCount = game.monsters.filter(m => m.kind !== "boss").length;
+      let tries = 0;
+      while (normalCount < 12 && tries++ < 180) {
+        const pt = spawnPoints[Math.floor(Math.random() * spawnPoints.length)];
+        if (!pt) break;
+        const mx = pt.x + (Math.random() - 0.5) * 40;
+        const my = pt.y + (Math.random() - 0.5) * 40;
+        if (isSolid(mx, my, 20) || WIRYE_MAP.isSafeZone(mx, my)) continue;
+        if (isTooCloseToLocalMonster(mx, my, 340)) continue;
+        pushLocalMonster(mx, my);
+        normalCount++;
+      }
+      maintainLocalMonsters();
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("game-toast");
+      el.textContent = msg;
+      el.style.opacity = "1";
+      game.toastTimer = 95;
+    }
+
+    function addFloatText(x, y, text, color = "#FFFFFF", big = false) {
+      game.floats.push({
+        x: x + (Math.random() - 0.5) * 14,
+        y,
+        vx: (Math.random() - 0.5) * 0.9,
+        vy: big ? -2.2 : -1.5,
+        text, color, big,
+        life: big ? 44 : 36,
+        maxLife: big ? 44 : 36
+      });
+    }
+
+    function damageMonster(m, dmg, { stun = 0, slow = 0, kx = 0, ky = 0 } = {}) {
+      const pl = game.player;
+      pl.lastCombatTick = game.tick;
+      const lvlBonus = Math.min(0.50, (pl.lvl - 1) * 0.07);
+      const mult = 1 + lvlBonus + (pl.berserkTimer > 0 ? 0.25 : 0);
+      const finalDmg = Math.round(dmg * mult);
+      m.hit = 10;
+      const hLen = Math.hypot(m.x - pl.x, m.y - pl.y) || 1;
+      VFX_ENGINE.spawnHitSparks(game.particles, m.x, m.y, stun > 0 ? "#FACC15" : "#FCA5A5", finalDmg >= 150 ? 12 : 7, 5.2);
+      VFX_ENGINE.addShake(game.vfx, finalDmg >= 150 ? 6.5 : 3.2, (m.x - pl.x) / hLen, (m.y - pl.y) / hLen);
+      addFloatText(m.x, m.y - m.r - 12, `-${finalDmg}`, stun > 0 ? "#FDE047" : "#FCA5A5", finalDmg >= 120 || stun > 0);
+
+      const hitRefund = pl.char.ult.charge.hitRefund || 0;
+      if (hitRefund > 0) refundUlt(hitRefund, true);
+
+      if (onlineMode) {
+        wsSend({ type: "hit_monster", mid: m.id, dmg: finalDmg, stun, slow, kx, ky });
+        return;
+      }
+
+      m.hp -= finalDmg;
+      if (stun > 0) m.stun = Math.max(m.stun, stun);
+      if (slow > 0) m.slow = Math.max(m.slow, slow);
+      m.vx += kx; m.vy += ky;
+      if (m.hp <= 0) {
+        const idx = game.monsters.indexOf(m);
+        if (idx >= 0) game.monsters.splice(idx, 1);
+        pl.kills++;
+        const killRefund = pl.char.ult.charge.killRefund || 0;
+        if (killRefund > 0) refundUlt(killRefund, false);
+        game.drops.push({ x: m.x, y: m.y, type: "xp", val: m.xp });
+        const isBoss = m.kind === "boss";
+        if (isBoss || Math.random() < 0.45) game.drops.push({ x: m.x + 16, y: m.y, type: "heal", val: isBoss ? 380 : 150 });
+        VFX_ENGINE.spawnKillExplosion(game.particles, m.x, m.y, isBoss ? "#FACC15" : "#FB7185", isBoss);
+        VFX_ENGINE.addShake(game.vfx, isBoss ? 24 : 6.5);
+        if (isBoss) {
+          game.bossRespawnTick = game.tick + 1200;
+          game.effects.push(VFX_ENGINE.makePillarEffect(m.x, m.y, "#FACC15", 72, 48));
+          VFX_ENGINE.addFlash(game.vfx, "#FDE047", 0.25);
+          VFX_ENGINE.addHitstop(game.vfx, 3);
+          showToast("🏆 위례 중앙광장 [거대 랍스터 괴수] 처치!");
+        }
+      }
+    }
+
+    function damageRemotePlayer(rp, dmg, { stun = 0, slow = 0, kx = 0, ky = 0 } = {}) {
+      if (!onlineMode || rp.dead) return;
+      if (WIRYE_MAP.isSafeZone(rp.x, rp.y)) return;
+      const pl = game.player;
+      pl.lastCombatTick = game.tick;
+      const lvlBonus = Math.min(0.50, (pl.lvl - 1) * 0.07);
+      const mult = 1 + lvlBonus + (pl.berserkTimer > 0 ? 0.25 : 0);
+      const finalDmg = Math.round(dmg * mult * 0.85);
+      const hitRefund = pl.char.ult.charge.hitRefund || 0;
+      if (hitRefund > 0) refundUlt(hitRefund, true);
+      const hLen = Math.hypot(rp.x - pl.x, rp.y - pl.y) || 1;
+      VFX_ENGINE.addShake(game.vfx, 4.2, (rp.x - pl.x) / hLen, (rp.y - pl.y) / hLen);
+      VFX_ENGINE.spawnHitSparks(game.particles, rp.x, rp.y, stun > 0 ? "#FACC15" : "#FB7185", 10, 5.5);
+      addFloatText(rp.x, rp.y - 46, `-${finalDmg}`, "#FB7185", finalDmg >= 110 || stun > 0);
+      wsSend({ type: "hit_player", tid: rp.id, dmg: finalDmg, stun, slow, kx, ky });
+    }
+
+    function spawnRemoteSkillVfx(char, isUlt, x, y, dx, dy, mag) {
+      const ang = Math.atan2(dy, dx);
+      const pCfg = MOVEMENT_CONFIG.projectiles;
+      const rDist = Math.hypot(game.player.x - x, game.player.y - y);
+      if (isUlt && rDist < 650) {
+        VFX_ENGINE.addShake(game.vfx, Math.max(2.5, 11 * (1 - rDist / 650)));
+      }
+      if (!isUlt) {
+        if (char.id === "kim_hyunseung") {
+          game.effects.push({ type: "beam", x, y, ang, len: 270, w: 14, color: "#FB923C", core: "#FEF08A", life: 16, maxLife: 16 });
+          VFX_ENGINE.spawnBeamParticles(game.particles, x, y, ang, 270, 14, "#FB923C", "#FEF08A", 10);
+        } else if (char.id === "kim_gyua") {
+          game.effects.push({ type: "homing", visualOnly: true, x, y, vx: dx * pCfg.homingLaunchSpeed, vy: dy * pCfg.homingLaunchSpeed, trail: [], color: "#34D399", life: 180, dmg: 0 });
+        } else if (char.id === "kwon_dokyung") {
+          for (let i = 1; i <= 6; i++) game.effects.push({ type: "spike", x: x + dx * i * 35, y: y + dy * i * 35, delay: i * 2, life: 24, maxLife: 24, color: "#A3E635" });
+          VFX_ENGINE.spawnBeamParticles(game.particles, x, y, ang, 220, 18, "#A3E635", "#ECFCCB", 9);
+        } else if (char.id === "jang_kijun") {
+          game.effects.push({ type: "ring", x, y, maxR: 95, color: "#FACC15", life: 16, maxLife: 16 });
+          VFX_ENGINE.spawnDashBurst(game.particles, x, y, dx, dy, "#FACC15");
+        } else if (char.id === "kim_junhyuk") {
+          game.effects.push({ type: "cone", style: "punch", x, y, ang, r: 98, spread: 0.95, color: "#4ADE80", life: 11, maxLife: 11 });
+          VFX_ENGINE.spawnSlashSparks(game.particles, x, y, ang, 98, 0.95, "#4ADE80", 8);
+        } else if (char.id === "kim_eunchan" || char.id === "kim_hajin") {
+          const col = char.id === "kim_eunchan" ? "#F59E0B" : "#FB7185";
+          game.effects.push({ type: "cone", style: "heavy", x, y, ang, r: 124, spread: 1.05, color: col, life: 14, maxLife: 14 });
+          VFX_ENGINE.spawnSlashSparks(game.particles, x, y, ang, 124, 1.05, col, 10);
+        } else {
+          const col = char.id === "shin_dongbin" ? "#818CF8" : "#38BDF8";
+          game.effects.push({ type: "cone", style: "slash", x, y, ang, r: 120, spread: 1.0, color: col, life: 13, maxLife: 13 });
+          VFX_ENGINE.spawnSlashSparks(game.particles, x, y, ang, 120, 1.0, col, 10);
+        }
+      } else {
+        if (char.id === "kim_hyunseung") {
+          game.effects.push({ type: "beam", x, y, ang, len: 380, w: 34, color: "#EF4444", core: "#FEF08A", life: 30, maxLife: 30 });
+          VFX_ENGINE.spawnBeamParticles(game.particles, x, y, ang, 380, 34, "#EF4444", "#FEF08A", 26);
+          for (let k = 0; k < 2; k++) {
+            game.effects.push(VFX_ENGINE.makeLightningEffect(x, y, x + dx * (150 + k * 140), y + dy * (150 + k * 140), "#FEF08A", 14));
+          }
+        } else if (char.id === "kim_gyua") {
+          VFX_ENGINE.spawnRingBurst(game.particles, x, y, 52, "#34D399", 14, "star");
+          for (let i = -2; i <= 2; i++) {
+            const a2 = ang + i * 0.28;
+            game.effects.push({ type: "homing", visualOnly: true, x, y, vx: Math.cos(a2) * pCfg.homingLaunchSpeed, vy: Math.sin(a2) * pCfg.homingLaunchSpeed, trail: [], delay: (i + 2) * 6, color: "#10B981", life: 180, dmg: 0 });
+          }
+        } else if (char.id === "kim_eunchan") {
+          game.effects.push(VFX_ENGINE.makeCracksEffect(x, y, 195, "#F59E0B", 48));
+          game.effects.push({ type: "ring", x, y, maxR: 195, style: "quake", color: "#F59E0B", life: 30, maxLife: 30 });
+          VFX_ENGINE.spawnRingBurst(game.particles, x, y, 195, "#F59E0B", 22, "rock");
+        } else if (char.id === "seo_yeonwoo") {
+          game.effects.push({ type: "ring", x, y, maxR: 95, color: "#38BDF8", life: 22, maxLife: 22 });
+          VFX_ENGINE.spawnRingBurst(game.particles, x, y, 95, "#38BDF8", 16, "streak");
+        } else if (char.id === "kwon_dokyung") {
+          game.effects.push(VFX_ENGINE.makeCracksEffect(x, y, 185, "#84CC16", 44));
+          game.effects.push({ type: "spikeZone", visualOnly: true, x, y, r: 185, life: 300, tickAcc: 0 });
+          VFX_ENGINE.spawnRingBurst(game.particles, x, y, 185, "#A3E635", 18, "rock");
+        } else if (char.id === "kim_junhyuk") {
+          game.effects.push(VFX_ENGINE.makePillarEffect(x, y, "#4ADE80", 52, 34));
+          game.effects.push({ type: "heal", x, y, r: 170, life: 60, maxLife: 60 });
+          VFX_ENGINE.spawnHealParticles(game.particles, x, y, 170, 18);
+        } else if (char.id === "shin_dongbin") {
+          const tx = x + dx * (mag > 0.2 ? 235 * mag : 170);
+          const ty = y + dy * (mag > 0.2 ? 235 * mag : 170);
+          game.effects.push({ type: "ring", x: tx, y: ty, maxR: 105, style: "emp", color: "#818CF8", life: 32, maxLife: 32 });
+          for (let k = 0; k < 4; k++) {
+            const a = (k / 4) * Math.PI * 2;
+            game.effects.push(VFX_ENGINE.makeLightningEffect(tx, ty, tx + Math.cos(a) * 95, ty + Math.sin(a) * 95, "#A5B4FC", 14));
+          }
+          VFX_ENGINE.spawnRingBurst(game.particles, tx, ty, 105, "#818CF8", 18, "star");
+        } else {
+          const pCol = char.id === "kim_hajin" ? "#F43F5E" : "#FACC15";
+          game.effects.push(VFX_ENGINE.makePillarEffect(x, y, pCol, 56, 36));
+          game.effects.push({ type: "ring", x, y, maxR: 115, color: pCol, life: 24, maxLife: 24 });
+          VFX_ENGINE.spawnRingBurst(game.particles, x, y, 115, pCol, 20, "star");
+        }
+      }
+    }
+
+    function nearestTargetDir() {
+      const pl = game.player;
+      let best = null, bestD = 480;
+      for (const m of game.monsters) {
+        const d = Math.hypot(m.x - pl.x, m.y - pl.y);
+        if (d < bestD) { bestD = d; best = m; }
+      }
+      for (const rp of remotePlayers.values()) {
+        if (rp.dead || WIRYE_MAP.isSafeZone(rp.x, rp.y)) continue;
+        const d = Math.hypot(rp.x - pl.x, rp.y - pl.y);
+        if (d < bestD) { bestD = d; best = rp; }
+      }
+      if (!best) {
+        const map = { right: [1, 0], left: [-1, 0], down: [0, 1], up: [0, -1] };
+        const [dx, dy] = map[pl.dir] || [1, 0];
+        return { dx, dy };
+      }
+      const d = Math.hypot(best.x - pl.x, best.y - pl.y) || 1;
+      return { dx: (best.x - pl.x) / d, dy: (best.y - pl.y) / d };
+    }
+
+    function getMoveInputVector() {
+      let mx = game.joy.dx, my = game.joy.dy;
+      if (game.codes["KeyW"] || game.codes["ArrowUp"]) my -= 1;
+      if (game.codes["KeyS"] || game.codes["ArrowDown"]) my += 1;
+      if (game.codes["KeyA"] || game.codes["ArrowLeft"]) mx -= 1;
+      if (game.codes["KeyD"] || game.codes["ArrowRight"]) mx += 1;
+      return { mx, my };
+    }
+
+    function triggerUniversalDash() {
+      const pl = game.player;
+      if (!gameRunning || serverModalOpen || pl.dead || pl.stunTimer > 0 || pl.uDashCd > 0) return;
+
+      const cfg = MOVEMENT_CONFIG.player;
+      const { mx, my } = getMoveInputVector();
+      let dx = 0, dy = 0;
+      const mlen = Math.hypot(mx, my);
+      if (mlen > cfg.inputDeadzone) {
+        dx = mx / mlen;
+        dy = my / mlen;
+      } else if (inputMode === "pc" && game.mouse.inside) {
+        const { camX, camY, zoom } = getCamera();
+        const wx = camX + game.mouse.x / zoom;
+        const wy = camY + game.mouse.y / zoom;
+        const md = Math.hypot(wx - pl.x, wy - pl.y);
+        if (md > 4) {
+          dx = (wx - pl.x) / md;
+          dy = (wy - pl.y) / md;
+        }
+      }
+      if (dx === 0 && dy === 0) {
+        const map = { right: [1, 0], left: [-1, 0], down: [0, 1], up: [0, -1] };
+        [dx, dy] = map[pl.dir] || [1, 0];
+      }
+
+      if (Math.abs(dx) > 0.15) pl.lastFlipX = dx < 0;
+      if (Math.abs(dx) > Math.abs(dy)) pl.dir = dx >= 0 ? "right" : "left";
+      else pl.dir = dy >= 0 ? "down" : "up";
+
+      pl.uDashTimer = cfg.universalDashDuration;
+      pl.uDashVx = dx * cfg.universalDashSpeed;
+      pl.uDashVy = dy * cfg.universalDashSpeed;
+      const cdSec = pl.char.id === "jang_kijun" ? cfg.kijunUniversalDashCdSec : cfg.universalDashCdSec;
+      pl.uDashMaxCd = Math.round(cdSec * 60);
+      pl.uDashCd = pl.uDashMaxCd;
+
+      game.effects.push({ type: "ring", x: pl.x, y: pl.y, maxR: 52, color: "#22D3EE", life: 16, maxLife: 16 });
+      game.effects.push({ type: "afterimage", x: pl.x, y: pl.y, life: 16, maxLife: 16, char: pl.char, dir: pl.dir, lastFlipX: pl.lastFlipX, dashing: true, giraffe: pl.giraffeTimer > 0, tint: "cyan" });
+      VFX_ENGINE.addShake(game.vfx, 3.8, -dx, -dy);
+      VFX_ENGINE.spawnDashBurst(game.particles, pl.x, pl.y, dx, dy, "#22D3EE");
+    }
+
+    function hitCircleArea(cx, cy, r, dmg, opts = {}) {
+      [...game.monsters].forEach(m => { if (Math.hypot(m.x - cx, m.y - cy) <= r + m.r) damageMonster(m, dmg, opts); });
+      for (const rp of remotePlayers.values()) { if (Math.hypot(rp.x - cx, rp.y - cy) <= r + 18) damageRemotePlayer(rp, dmg, opts); }
+    }
+
+    function fireSkill(char, isUlt, dx, dy, mag, isCopied = false) {
+      const pl = game.player;
+      pl.lastCombatTick = game.tick;
+      if (!isCopied) pl.castRefundUsed = 0;
+
+      if (char.id === "choi_yul") {
+        const pool = CHARACTERS.filter(c => c.id !== "choi_yul");
+        const picked = pool[Math.floor(Math.random() * pool.length)];
+        VFX_ENGINE.spawnRingBurst(game.particles, pl.x, pl.y, 46, "#C084FC", 14, "star");
+        game.effects.push(VFX_ENGINE.makeLightningEffect(pl.x - 18, pl.y - 20, pl.x + 18, pl.y + 8, "#E879F9", 12));
+        game.effects.push(VFX_ENGINE.makeLightningEffect(pl.x + 18, pl.y - 20, pl.x - 18, pl.y + 8, "#38BDF8", 12));
+        showToast(`[최율 카피] ${picked.name} · ${isUlt ? picked.ult.name : picked.basic.name}`);
+        fireSkill(picked, isUlt, dx, dy, mag, true);
+        return;
+      }
+
+      wsSend({ type: "skill", charId: char.id, isUlt, x: pl.x, y: pl.y, dx, dy, mag });
+
+      const ang = Math.atan2(dy, dx);
+      if (Math.abs(dx) > 0.15) pl.lastFlipX = dx < 0;
+      if (Math.abs(dx) > Math.abs(dy)) pl.dir = dx >= 0 ? "right" : "left";
+      else pl.dir = dy >= 0 ? "down" : "up";
+      pl.atkAng = ang;
+      pl.atkAnimMax = isUlt ? 28 : 18;
+      pl.atkAnimTimer = pl.atkAnimMax;
+      pl.atkIsUlt = !!isUlt;
+      pl.atkCombo = ((pl.atkCombo || 0) + 1) % 2;
+      pl.atkCharId = char.id;
+
+      const dmgScale = isCopied ? 0.95 : 1;
+      const d = v => Math.round(v * dmgScale);
+
+      const hitLine = (len, w, dmg, opts = {}) => {
+        [...game.monsters].forEach(m => {
+          const rx = m.x - pl.x, ry = m.y - pl.y;
+          const proj = rx * dx + ry * dy;
+          const perp = Math.abs(-rx * dy + ry * dx);
+          if (proj >= -10 && proj <= len + m.r && perp <= w + m.r) damageMonster(m, dmg, opts);
+        });
+        for (const rp of remotePlayers.values()) {
+          const rx = rp.x - pl.x, ry = rp.y - pl.y;
+          const proj = rx * dx + ry * dy;
+          const perp = Math.abs(-rx * dy + ry * dx);
+          if (proj >= -10 && proj <= len + 18 && perp <= w + 18) damageRemotePlayer(rp, dmg, opts);
+        }
+      };
+      const hitCone = (rad, spread, dmg, opts = {}) => {
+        const check = (tx, ty, tr, fn) => {
+          const rx = tx - pl.x, ry = ty - pl.y, dist = Math.hypot(rx, ry);
+          if (dist <= rad + tr) {
+            let diff = Math.atan2(ry, rx) - ang;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            if (Math.abs(diff) <= spread) {
+              const k = opts.knock || 0;
+              fn({ ...opts, kx: (rx / (dist || 1)) * k, ky: (ry / (dist || 1)) * k });
+            }
+          }
+        };
+        [...game.monsters].forEach(m => check(m.x, m.y, m.r, o => damageMonster(m, dmg, o)));
+        for (const rp of remotePlayers.values()) check(rp.x, rp.y, 18, o => damageRemotePlayer(rp, dmg, o));
+      };
+
+      const pCfg = MOVEMENT_CONFIG.projectiles;
+      const plCfg = MOVEMENT_CONFIG.player;
+
+      if (!isUlt) {
+        switch (char.id) {
+          case "kim_hyunseung":
+            game.effects.push({ type: "beam", x: pl.x, y: pl.y, ang, len: 270, w: 14, color: "#FB923C", core: "#FEF08A", life: 16, maxLife: 16 });
+            VFX_ENGINE.addShake(game.vfx, 4.2, -dx, -dy);
+            VFX_ENGINE.spawnBeamParticles(game.particles, pl.x, pl.y, ang, 270, 14, "#FB923C", "#FEF08A", 14);
+            hitLine(270, 16, d(92));
+            break;
+          case "kim_gyua":
+            game.effects.push({ type: "homing", x: pl.x, y: pl.y, vx: dx * pCfg.homingLaunchSpeed, vy: dy * pCfg.homingLaunchSpeed, trail: [], color: "#34D399", life: 180, dmg: d(76) });
+            VFX_ENGINE.addShake(game.vfx, 2.4, -dx, -dy);
+            VFX_ENGINE.spawnHitSparks(game.particles, pl.x + dx * 18, pl.y + dy * 18, "#34D399", 7, 4.5);
+            break;
+          case "kim_eunchan":
+            game.effects.push({ type: "cone", style: "heavy", x: pl.x, y: pl.y, ang, r: 128, spread: 1.05, color: "#F59E0B", life: 14, maxLife: 14 });
+            VFX_ENGINE.addShake(game.vfx, 4.2, dx, dy);
+            VFX_ENGINE.spawnSlashSparks(game.particles, pl.x, pl.y, ang, 128, 1.05, "#F59E0B", 14);
+            hitCone(128, 1.05, d(90), { knock: 10 });
+            break;
+          case "seo_yeonwoo":
+            game.effects.push({ type: "cone", style: "slash", x: pl.x, y: pl.y, ang, r: 118, spread: 1.0, color: "#38BDF8", life: 13, maxLife: 13 });
+            VFX_ENGINE.addShake(game.vfx, 2.6, dx, dy);
+            VFX_ENGINE.spawnSlashSparks(game.particles, pl.x, pl.y, ang, 118, 1.0, "#38BDF8", 12);
+            hitCone(118, 1.0, d(66));
+            break;
+          case "shin_dongbin":
+            game.effects.push({ type: "cone", style: "slash", x: pl.x, y: pl.y, ang, r: 130, spread: 1.0, color: "#818CF8", life: 13, maxLife: 13 });
+            VFX_ENGINE.addShake(game.vfx, 2.8, dx, dy);
+            VFX_ENGINE.spawnSlashSparks(game.particles, pl.x, pl.y, ang, 130, 1.0, "#818CF8", 12);
+            hitCone(130, 1.0, d(74));
+            break;
+          case "kwon_dokyung":
+            for (let i = 1; i <= 6; i++) game.effects.push({ type: "spike", x: pl.x + dx * i * 36, y: pl.y + dy * i * 36, delay: i * 2, life: 24, maxLife: 24, color: "#A3E635" });
+            VFX_ENGINE.addShake(game.vfx, 3.4, -dx, -dy);
+            VFX_ENGINE.spawnBeamParticles(game.particles, pl.x, pl.y, ang, 230, 18, "#A3E635", "#ECFCCB", 12);
+            hitLine(230, 19, d(80), { slow: 66 });
+            break;
+          case "jang_kijun":
+            if (pl.giraffeTimer > 0) {
+              game.effects.push({ type: "cone", style: "heavy", x: pl.x, y: pl.y, ang, r: 135, spread: 1.15, color: "#FACC15", life: 15, maxLife: 15 });
+              VFX_ENGINE.addShake(game.vfx, 4.2, dx, dy);
+              VFX_ENGINE.spawnSlashSparks(game.particles, pl.x, pl.y, ang, 135, 1.15, "#FACC15", 14);
+              hitCone(135, 1.15, d(92), { knock: 9 });
+            } else {
+              pl.dodgeTimer = plCfg.dashDuration;
+              pl.dashVx = dx * plCfg.dashSpeed; pl.dashVy = dy * plCfg.dashSpeed;
+              game.effects.push({ type: "afterimage", x: pl.x, y: pl.y, life: 20, maxLife: 20, char: pl.char, dir: pl.dir, lastFlipX: pl.lastFlipX, dashing: true, giraffe: false });
+              game.effects.push({ type: "ring", x: pl.x, y: pl.y, maxR: 95, color: "#FACC15", life: 16, maxLife: 16 });
+              VFX_ENGINE.addShake(game.vfx, 3.6, dx, dy);
+              VFX_ENGINE.spawnDashBurst(game.particles, pl.x, pl.y, dx, dy, "#FACC15");
+              hitCircleArea(pl.x, pl.y, 95, d(56));
+            }
+            break;
+          case "kim_junhyuk":
+            game.effects.push({ type: "cone", style: "punch", x: pl.x, y: pl.y, ang, r: 98, spread: 0.95, color: "#4ADE80", life: 11, maxLife: 11 });
+            VFX_ENGINE.addShake(game.vfx, 2.4, dx, dy);
+            VFX_ENGINE.spawnSlashSparks(game.particles, pl.x, pl.y, ang, 98, 0.95, "#4ADE80", 10);
+            hitCone(98, 0.95, d(54));
+            break;
+          case "kim_hajin":
+            const br = pl.berserkTimer > 0 ? 142 : 122;
+            game.effects.push({ type: "cone", style: "heavy", x: pl.x, y: pl.y, ang, r: br, spread: 1.1, color: "#FB7185", life: 14, maxLife: 14 });
+            VFX_ENGINE.addShake(game.vfx, 3.8, dx, dy);
+            VFX_ENGINE.spawnSlashSparks(game.particles, pl.x, pl.y, ang, br, 1.1, "#FB7185", 13);
+            hitCone(br, 1.1, d(84));
+            break;
+        }
+      } else {
+        showToast(`[궁극기] ${char.name}: ${char.ult.name}`);
+        switch (char.id) {
+          case "kim_hyunseung":
+            VFX_ENGINE.addShake(game.vfx, 18, -dx, -dy);
+            VFX_ENGINE.addFlash(game.vfx, "#FB923C", 0.24);
+            VFX_ENGINE.addHitstop(game.vfx, 2);
+            game.effects.push({ type: "beam", x: pl.x, y: pl.y, ang, len: 380, w: 34, color: "#EF4444", core: "#FEF08A", life: 30, maxLife: 30 });
+            VFX_ENGINE.spawnBeamParticles(game.particles, pl.x, pl.y, ang, 380, 34, "#EF4444", "#FEF08A", 36);
+            for (let k = 0; k < 3; k++) {
+              const ex = pl.x + dx * (110 + k * 120), ey = pl.y + dy * (110 + k * 120);
+              game.effects.push(VFX_ENGINE.makeLightningEffect(pl.x, pl.y, ex, ey, "#FEF08A", 14));
+            }
+            hitLine(380, 28, d(265));
+            break;
+          case "kim_gyua":
+            VFX_ENGINE.addShake(game.vfx, 7, -dx, -dy);
+            VFX_ENGINE.addFlash(game.vfx, "#34D399", 0.14);
+            VFX_ENGINE.spawnRingBurst(game.particles, pl.x, pl.y, 56, "#34D399", 18, "star");
+            for (let i = -2; i <= 2; i++) {
+              const a2 = ang + i * 0.28;
+              game.effects.push({ type: "homing", x: pl.x, y: pl.y, vx: Math.cos(a2) * pCfg.homingLaunchSpeed, vy: Math.sin(a2) * pCfg.homingLaunchSpeed, trail: [], delay: (i + 2) * 6, color: "#10B981", life: 180, dmg: d(62) });
+            }
+            break;
+          case "kim_eunchan":
+            VFX_ENGINE.addShake(game.vfx, 20, 0, 1);
+            VFX_ENGINE.addFlash(game.vfx, "#F59E0B", 0.24);
+            VFX_ENGINE.addHitstop(game.vfx, 3);
+            game.effects.push(VFX_ENGINE.makeCracksEffect(pl.x, pl.y, 195, "#F59E0B", 52));
+            game.effects.push({ type: "ring", x: pl.x, y: pl.y, maxR: 195, style: "quake", color: "#F59E0B", life: 30, maxLife: 30 });
+            VFX_ENGINE.spawnRingBurst(game.particles, pl.x, pl.y, 195, "#F59E0B", 28, "rock");
+            hitCircleArea(pl.x, pl.y, 195, d(180), { stun: 84 });
+            break;
+          case "seo_yeonwoo":
+            VFX_ENGINE.addShake(game.vfx, 9);
+            VFX_ENGINE.addFlash(game.vfx, "#38BDF8", 0.18);
+            game.effects.push({ type: "ring", x: pl.x, y: pl.y, maxR: 95, color: "#38BDF8", life: 22, maxLife: 22 });
+            VFX_ENGINE.spawnRingBurst(game.particles, pl.x, pl.y, 95, "#38BDF8", 22, "streak");
+            for (let k = 0; k < 3; k++) {
+              const a = (k / 3) * Math.PI * 2;
+              game.effects.push(VFX_ENGINE.makeLightningEffect(pl.x, pl.y, pl.x + Math.cos(a) * 85, pl.y + Math.sin(a) * 85, "#38BDF8", 14));
+            }
+            pl.trailTimer = 300; pl.trailAcc = 0; pl.trailLastX = pl.x; pl.trailLastY = pl.y;
+            break;
+          case "kwon_dokyung":
+            VFX_ENGINE.addShake(game.vfx, 11, 0, 1);
+            VFX_ENGINE.addFlash(game.vfx, "#84CC16", 0.16);
+            game.effects.push(VFX_ENGINE.makeCracksEffect(pl.x, pl.y, 185, "#84CC16", 46));
+            game.effects.push({ type: "spikeZone", x: pl.x, y: pl.y, r: 185, life: 300, tickAcc: 0 });
+            VFX_ENGINE.spawnRingBurst(game.particles, pl.x, pl.y, 185, "#A3E635", 22, "rock");
+            break;
+          case "jang_kijun":
+            VFX_ENGINE.addShake(game.vfx, 14, 0, 1);
+            VFX_ENGINE.addFlash(game.vfx, "#FACC15", 0.22);
+            pl.giraffeTimer = 420;
+            pl.hp = Math.min(pl.maxHp + 240, pl.hp + 240);
+            game.effects.push(VFX_ENGINE.makePillarEffect(pl.x, pl.y, "#FACC15", 58, 38));
+            game.effects.push({ type: "ring", x: pl.x, y: pl.y, maxR: 110, color: "#FACC15", life: 22, maxLife: 22 });
+            VFX_ENGINE.spawnRingBurst(game.particles, pl.x, pl.y, 110, "#FACC15", 24, "star");
+            hitCircleArea(pl.x, pl.y, 110, d(110), { stun: 30 });
+            break;
+          case "kim_junhyuk":
+            VFX_ENGINE.addShake(game.vfx, 7);
+            VFX_ENGINE.addFlash(game.vfx, "#4ADE80", 0.16);
+            const healAmt = Math.round(pl.maxHp * 0.35);
+            pl.hp = Math.min(pl.maxHp, pl.hp + healAmt);
+            addFloatText(pl.x, pl.y - 38, `+${healAmt} HP`, "#4ADE80", true);
+            game.effects.push(VFX_ENGINE.makePillarEffect(pl.x, pl.y, "#4ADE80", 52, 34));
+            game.effects.push({ type: "heal", x: pl.x, y: pl.y, r: 170, life: 60, maxLife: 60 });
+            VFX_ENGINE.spawnHealParticles(game.particles, pl.x, pl.y, 170, 24);
+            wsSend({ type: "heal_ally", x: pl.x, y: pl.y, r: 170, amt: Math.round(pl.maxHp * 0.28) });
+            break;
+          case "shin_dongbin":
+            VFX_ENGINE.addShake(game.vfx, 13);
+            VFX_ENGINE.addFlash(game.vfx, "#818CF8", 0.20);
+            VFX_ENGINE.addHitstop(game.vfx, 2);
+            const tx = pl.x + dx * (mag > 0.2 ? 235 * mag : 170);
+            const ty = pl.y + dy * (mag > 0.2 ? 235 * mag : 170);
+            game.effects.push({ type: "ring", x: tx, y: ty, maxR: 105, style: "emp", color: "#818CF8", life: 32, maxLife: 32 });
+            for (let k = 0; k < 5; k++) {
+              const a = (k / 5) * Math.PI * 2 + Math.random() * 0.4;
+              game.effects.push(VFX_ENGINE.makeLightningEffect(tx, ty, tx + Math.cos(a) * 100, ty + Math.sin(a) * 100, "#A5B4FC", 16));
+            }
+            VFX_ENGINE.spawnRingBurst(game.particles, tx, ty, 105, "#818CF8", 24, "star");
+            hitCircleArea(tx, ty, 105, d(145), { stun: 75, slow: 90 });
+            break;
+          case "kim_hajin":
+            VFX_ENGINE.addShake(game.vfx, 15);
+            VFX_ENGINE.addFlash(game.vfx, "#F43F5E", 0.22);
+            pl.berserkTimer = 420;
+            pl.hp = Math.min(pl.maxHp + 260, pl.hp + 260);
+            addFloatText(pl.x, pl.y - 38, "광폭화!", "#FB7185", true);
+            game.effects.push(VFX_ENGINE.makePillarEffect(pl.x, pl.y, "#F43F5E", 58, 38));
+            game.effects.push({ type: "ring", x: pl.x, y: pl.y, maxR: 115, color: "#F43F5E", life: 26, maxLife: 26 });
+            VFX_ENGINE.spawnRingBurst(game.particles, pl.x, pl.y, 115, "#F43F5E", 28, "star");
+            break;
+        }
+      }
+    }
+
+    function tryFireFromMouse(isUlt) {
+      const pl = game.player;
+      if (!gameRunning || serverModalOpen || pl.dead || pl.stunTimer > 0) return;
+      if (isUlt && pl.ultCd > 0) return;
+      if (!isUlt && pl.atkCd > 0) return;
+
+      const { camX, camY, zoom } = getCamera();
+      const mx = game.mouse.inside ? game.mouse.x : viewCssW / 2 + 100;
+      const my = game.mouse.inside ? game.mouse.y : viewCssH / 2;
+      const wx = camX + mx / zoom;
+      const wy = camY + my / zoom;
+      let dx = wx - pl.x;
+      let dy = wy - pl.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 1e-3) {
+        const auto = nearestTargetDir();
+        dx = auto.dx; dy = auto.dy;
+      } else {
+        dx /= dist; dy /= dist;
+      }
+      const spec = isUlt ? pl.char.ult : pl.char.basic;
+      const mag = Math.min(1, Math.max(0.25, dist / (spec.rangePx || 180)));
+      fireSkill(pl.char, isUlt, dx, dy, mag);
+      if (isUlt) {
+        pl.ultMaxCd = getUltMaxCdFrames(pl);
+        pl.ultCd = pl.ultMaxCd;
+      } else {
+        pl.atkCd = getBasicCdFrames(pl);
+      }
+    }
+
+    // =========================================================================
+    // 4. CONTROLS (PC DEFAULT ON DESKTOP, TOUCH TOGGLEABLE)
+    // =========================================================================
+    function setupControls() {
+      const joyBase = document.getElementById("joy-base");
+      const joyKnob = document.getElementById("joy-knob");
+      let joyPid = null;
+
+      const updateJoy = (cx, cy) => {
+        const r = joyBase.getBoundingClientRect();
+        const ox = r.left + r.width / 2, oy = r.top + r.height / 2;
+        const maxR = r.width / 2 - 16;
+        let dx = cx - ox, dy = cy - oy;
+        const d = Math.hypot(dx, dy);
+        if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+        joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        game.joy.dx = dx / maxR; game.joy.dy = dy / maxR;
+      };
+      joyBase.addEventListener("pointerdown", e => {
+        if (e.pointerType === "touch") { inputMode = "touch"; applyInputModeUI(); }
+        joyPid = e.pointerId; joyBase.setPointerCapture(e.pointerId); updateJoy(e.clientX, e.clientY);
+      });
+      joyBase.addEventListener("pointermove", e => { if (e.pointerId === joyPid) updateJoy(e.clientX, e.clientY); });
+      const endJoy = e => { if (e.pointerId !== joyPid) return; joyPid = null; joyKnob.style.transform = "translate(0,0)"; game.joy.dx = 0; game.joy.dy = 0; };
+      joyBase.addEventListener("pointerup", endJoy);
+      joyBase.addEventListener("pointercancel", endJoy);
+
+      function bindDragBtn(padId, knobId, isUlt) {
+        const pad = document.getElementById(padId);
+        const knob = document.getElementById(knobId);
+        let pid = null;
+
+        const updateAim = (cx, cy) => {
+          const r = pad.getBoundingClientRect();
+          const ox = r.left + r.width / 2, oy = r.top + r.height / 2;
+          const maxR = r.width / 2 + 12;
+          let dx = cx - ox, dy = cy - oy;
+          const d = Math.hypot(dx, dy);
+          const clamped = Math.min(d, maxR);
+          const nx = d > 1 ? dx / d : 1, ny = d > 1 ? dy / d : 0;
+          knob.style.transform = `translate(${nx * clamped * 0.65}px, ${ny * clamped * 0.65}px)`;
+          game.aim = { active: true, isUlt, dx: nx, dy: ny, mag: Math.min(1, d / maxR) };
+        };
+
+        pad.addEventListener("pointerdown", e => {
+          if (e.pointerType === "touch") { inputMode = "touch"; applyInputModeUI(); }
+          if (game.player.dead || game.player.stunTimer > 0) return;
+          if ((isUlt && game.player.ultCd > 0) || (!isUlt && game.player.atkCd > 0)) return;
+          pid = e.pointerId; pad.setPointerCapture(e.pointerId);
+          updateAim(e.clientX, e.clientY);
+        });
+        pad.addEventListener("pointermove", e => { if (e.pointerId === pid) updateAim(e.clientX, e.clientY); });
+        const release = e => {
+          if (e.pointerId !== pid) return;
+          pid = null; knob.style.transform = "translate(0,0)";
+          let { dx, dy, mag } = game.aim;
+          if (mag < 0.16) {
+            const auto = nearestTargetDir();
+            dx = auto.dx; dy = auto.dy; mag = 0.75;
+          }
+          game.aim.active = false;
+          const ch = game.player.char;
+          fireSkill(ch, isUlt, dx, dy, mag);
+          if (isUlt) {
+            game.player.ultMaxCd = getUltMaxCdFrames(game.player);
+            game.player.ultCd = game.player.ultMaxCd;
+          } else {
+            game.player.atkCd = getBasicCdFrames(game.player);
+          }
+        };
+        pad.addEventListener("pointerup", release);
+        pad.addEventListener("pointercancel", () => { pid = null; knob.style.transform = "translate(0,0)"; game.aim.active = false; });
+      }
+      bindDragBtn("atk-pad", "atk-knob", false);
+      bindDragBtn("ult-pad", "ult-knob", true);
+
+      const dashPad = document.getElementById("dash-pad");
+      dashPad.addEventListener("pointerdown", e => {
+        e.preventDefault();
+        if (e.pointerType === "touch") { inputMode = "touch"; applyInputModeUI(); }
+        triggerUniversalDash();
+      });
+
+      window.addEventListener("keydown", e => {
+        if (e.code === "Escape" && serverModalOpen) {
+          e.preventDefault();
+          closeServerModal();
+          return;
+        }
+        if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+        if (serverModalOpen) return;
+        game.codes[e.code] = true;
+        if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && gameRunning) {
+          e.preventDefault();
+          triggerUniversalDash();
+        }
+      });
+      window.addEventListener("keyup", e => {
+        game.codes[e.code] = false;
+      });
+
+      const preventCtx = e => e.preventDefault();
+      document.getElementById("game-screen").addEventListener("contextmenu", preventCtx);
+      canvas.addEventListener("contextmenu", preventCtx);
+
+      canvas.addEventListener("pointerdown", e => {
+        if (e.pointerType === "touch") {
+          inputMode = "touch";
+          applyInputModeUI();
+        }
+      });
+
+      canvas.addEventListener("mousemove", e => {
+        const rect = canvas.getBoundingClientRect();
+        game.mouse.x = e.clientX - rect.left;
+        game.mouse.y = e.clientY - rect.top;
+        game.mouse.inside = true;
+      });
+      canvas.addEventListener("mouseleave", () => {
+        game.mouse.inside = false;
+      });
+
+      canvas.addEventListener("mousedown", e => {
+        if (!gameRunning || serverModalOpen) return;
+        const chatInp = document.getElementById("chat-input");
+        if (document.activeElement === chatInp) chatInp.blur();
+        if (inputMode !== "pc") {
+          inputMode = "pc";
+          applyInputModeUI();
+        }
+        const rect = canvas.getBoundingClientRect();
+        game.mouse.x = e.clientX - rect.left;
+        game.mouse.y = e.clientY - rect.top;
+        game.mouse.inside = true;
+
+        if (e.button === 0) {
+          e.preventDefault();
+          game.mouse.leftDown = true;
+          tryFireFromMouse(false);
+        } else if (e.button === 2) {
+          e.preventDefault();
+          tryFireFromMouse(true);
+        }
+      });
+
+      window.addEventListener("mouseup", e => {
+        if (e.button === 0) game.mouse.leftDown = false;
+      });
+
+      window.addEventListener("blur", () => {
+        game.codes = {};
+        game.mouse.leftDown = false;
+        game.aim.active = false;
+      });
+
+      document.getElementById("btn-input-mode").onclick = () => {
+        inputMode = inputMode === "pc" ? "touch" : "pc";
+        applyInputModeUI();
+      };
+
+      const selSrvBadge = document.getElementById("sel-server-badge");
+      if (selSrvBadge) selSrvBadge.onclick = openServerModal;
+      const srvModal = document.getElementById("server-modal");
+      if (srvModal) {
+        srvModal.addEventListener("click", (e) => {
+          if (e.target.id === "server-modal") closeServerModal();
+        });
+      }
+      const btnSrvClose = document.getElementById("btn-srv-close");
+      if (btnSrvClose) btnSrvClose.onclick = closeServerModal;
+      const btnSrvConnect = document.getElementById("btn-srv-connect");
+      if (btnSrvConnect) btnSrvConnect.onclick = applyServerUrlFromModal;
+      const btnSrvSolo = document.getElementById("btn-srv-solo");
+      if (btnSrvSolo) btnSrvSolo.onclick = switchToSoloFromModal;
+      const btnSrvTest = document.getElementById("btn-srv-test");
+      if (btnSrvTest) btnSrvTest.onclick = testServerFromModal;
+      const srvUrlInp = document.getElementById("srv-url-input");
+      if (srvUrlInp) {
+        srvUrlInp.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            applyServerUrlFromModal();
+          }
+        });
+      }
+
+      document.getElementById("chat-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const inp = document.getElementById("chat-input");
+        const txt = inp.value.trim();
+        if (!txt) return;
+        inp.value = "";
+        inp.blur();
+        if (onlineMode) wsSend({ type: "chat", text: txt });
+        else appendChat(game.player.nick, txt, false);
+      });
+    }
+
+    // =========================================================================
+    // 5. UPDATE & DIRECT FULL-RES RENDER LOOP
+    // =========================================================================
+    function resizeCanvas() {
+      const rawDpr = window.devicePixelRatio || 1;
+      const cw = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth));
+      const ch = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight));
+      let dpr = Math.min(2, Math.max(1, rawDpr));
+      const maxPixels = 3700000;
+      if (cw * ch * dpr * dpr > maxPixels) {
+        dpr = Math.max(1, Math.sqrt(maxPixels / (cw * ch)));
+      }
+      const pw = Math.round(cw * dpr);
+      const ph = Math.round(ch * dpr);
+      viewCssW = cw;
+      viewCssH = ch;
+      canvasDpr = dpr;
+      if (canvas.width !== pw || canvas.height !== ph) {
+        canvas.width = pw;
+        canvas.height = ph;
+      }
+    }
+    window.addEventListener("resize", () => { if (gameRunning) resizeCanvas(); });
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(() => { if (gameRunning) resizeCanvas(); }).observe(document.getElementById("game-screen"));
+    }
+    resizeCanvas();
+
+    let forceMinimap = true;
+    const hudEls = {
+      name: document.getElementById("hud-name"),
+      lvl: document.getElementById("hud-lvl"),
+      hpLag: document.getElementById("hud-hp-lag"),
+      hpBar: document.getElementById("hud-hp-bar"),
+      hpTxt: document.getElementById("hud-hp-txt"),
+      xpBar: document.getElementById("hud-xp-bar"),
+      kills: document.getElementById("hud-kills"),
+      net: document.getElementById("hud-net"),
+      zone: document.getElementById("zone-banner"),
+      buffGiraffe: document.getElementById("buff-giraffe"),
+      buffBerserk: document.getElementById("buff-berserk"),
+      buffTrail: document.getElementById("buff-trail"),
+      buffSlow: document.getElementById("buff-slow"),
+      atkCd: document.getElementById("atk-cd"),
+      ultCd: document.getElementById("ult-cd"),
+      dashCd: document.getElementById("dash-cd"),
+      pcAtkName: document.getElementById("pc-atk-name"),
+      pcAtkFill: document.getElementById("pc-atk-fill"),
+      pcAtkCd: document.getElementById("pc-atk-cd"),
+      pcUltName: document.getElementById("pc-ult-name"),
+      pcUltFill: document.getElementById("pc-ult-fill"),
+      pcUltCd: document.getElementById("pc-ult-cd"),
+      pcUltSlot: document.getElementById("pc-slot-ult"),
+      pcDashFill: document.getElementById("pc-dash-fill"),
+      pcDashCd: document.getElementById("pc-dash-cd"),
+      pcDashSlot: document.getElementById("pc-slot-dash")
+    };
+    const hudCache = Object.create(null);
+    function setHudText(k, el, val) {
+      if (el && hudCache[k] !== val) { hudCache[k] = val; el.textContent = val; }
+    }
+    function setHudWidth(k, el, val) {
+      if (el && hudCache[k] !== val) { hudCache[k] = val; el.style.width = val; }
+    }
+    function setHudShadow(k, el, val) {
+      if (el && hudCache[k] !== val) { hudCache[k] = val; el.style.boxShadow = val; }
+    }
+    function setHudHidden(k, el, hide) {
+      const h = !!hide;
+      if (el && hudCache[k] !== h) { hudCache[k] = h; el.classList.toggle("hidden", h); }
+    }
+
+    function updateGame() {
+      game.tick++;
+      const pl = game.player;
+      const plCfg = MOVEMENT_CONFIG.player;
+      const pCfg = MOVEMENT_CONFIG.projectiles;
+      const dCfg = MOVEMENT_CONFIG.drops;
+      const ch = pl.char;
+
+      if (game.toastTimer > 0 && --game.toastTimer === 0) document.getElementById("game-toast").style.opacity = "0";
+      VFX_ENGINE.updateCameraVfx(game.vfx);
+      VFX_ENGINE.updateParticles(game.particles);
+      if (game.vfx.hitstop > 0) {
+        game.vfx.hitstop--;
+        return;
+      }
+
+      if (!pl.dead) {
+        if (pl.atkCd > 0) pl.atkCd--;
+        if (pl.atkAnimTimer > 0) pl.atkAnimTimer--;
+        if (pl.hitFlash > 0) pl.hitFlash--;
+        if (pl.turnSquash > 0) pl.turnSquash--;
+        if (pl.landSquash > 0) pl.landSquash--;
+        if (pl.ultCd > 0) pl.ultCd--;
+        if (pl.uDashCd > 0) pl.uDashCd--;
+        if (pl.stunTimer > 0) pl.stunTimer--;
+        if (pl.slowTimer > 0) pl.slowTimer--;
+        if (pl.giraffeTimer > 0) pl.giraffeTimer--;
+        if (pl.berserkTimer > 0) pl.berserkTimer--;
+
+        if (game.tick % 5 === 0) {
+          if (pl.berserkTimer > 0) VFX_ENGINE.spawnHitSparks(game.particles, pl.x + (Math.random() - 0.5) * 28, pl.y + 8, "#F43F5E", 1, 2.2);
+          if (pl.giraffeTimer > 0) VFX_ENGINE.spawnHitSparks(game.particles, pl.x + (Math.random() - 0.5) * 28, pl.y + 8, "#FACC15", 1, 2.2);
+          if (pl.trailTimer > 0) VFX_ENGINE.spawnHitSparks(game.particles, pl.x + (Math.random() - 0.5) * 24, pl.y + 8, "#38BDF8", 1, 2.6);
+        }
+
+        if (inputMode === "pc" && !serverModalOpen && game.mouse.leftDown && pl.atkCd === 0 && pl.stunTimer === 0) {
+          tryFireFromMouse(false);
+        }
+
+        const prevFlipX = pl.lastFlipX;
+        const wasDashing = pl.uDashTimer > 0 || pl.dodgeTimer > 0;
+        let vx = 0, vy = 0;
+        if (pl.stunTimer === 0 && !serverModalOpen) {
+          const { mx, my } = getMoveInputVector();
+          const len = Math.hypot(mx, my);
+          const spd = getPlayerMoveSpeed(pl);
+
+          if (pl.uDashTimer > 0) {
+            pl.uDashTimer--;
+            vx = pl.uDashVx; vy = pl.uDashVy;
+            pl.uDashVx *= plCfg.universalDashDecay;
+            pl.uDashVy *= plCfg.universalDashDecay;
+            pl.moving = true;
+            if (pl.uDashTimer % 3 === 0) {
+              game.effects.push({ type: "afterimage", x: pl.x, y: pl.y, life: 14, maxLife: 14, char: pl.char, dir: pl.dir, lastFlipX: pl.lastFlipX, dashing: true, giraffe: pl.giraffeTimer > 0, tint: "cyan" });
+            }
+          } else if (pl.dodgeTimer > 0) {
+            pl.dodgeTimer--;
+            vx = pl.dashVx; vy = pl.dashVy;
+            pl.dashVx *= plCfg.dashDecay; pl.dashVy *= plCfg.dashDecay;
+            pl.moving = true;
+            if (pl.dodgeTimer === 0) {
+              game.effects.push({ type: "ring", x: pl.x, y: pl.y, maxR: 95, color: "#FACC15", life: 16, maxLife: 16 });
+              VFX_ENGINE.spawnRingBurst(game.particles, pl.x, pl.y, 48, "#FACC15", 10, "star");
+              hitCircleArea(pl.x, pl.y, 95, 36);
+            }
+          } else if (len > plCfg.inputDeadzone) {
+            vx = (mx / Math.max(1, len)) * spd;
+            vy = (my / Math.max(1, len)) * spd;
+            pl.moving = true;
+            if (Math.abs(vx) > 0.15) pl.lastFlipX = vx < 0;
+            if (Math.abs(vx) > Math.abs(vy)) pl.dir = vx > 0 ? "right" : "left";
+            else pl.dir = vy > 0 ? "down" : "up";
+          } else {
+            pl.moving = false;
+          }
+        } else {
+          pl.moving = false;
+        }
+
+        if (vx !== 0 || vy !== 0) moveWithSlide(pl, vx, vy, isSolidForPlayer, plCfg.collisionRadius);
+        pl.lastVx = vx;
+        pl.lastVy = vy;
+
+        const isDashingNow = pl.uDashTimer > 0 || pl.dodgeTimer > 0;
+        if (pl.lastFlipX !== prevFlipX && pl.moving) pl.turnSquash = 6;
+        if (wasDashing && !isDashingNow) {
+          pl.landSquash = 6;
+          VFX_ENGINE.spawnFootstepDust(game.particles, pl.x, pl.y, 0, 0, true);
+        }
+        if (pl.moving && !isDashingNow) {
+          const prevHalf = Math.floor(pl.runPhase / Math.PI);
+          pl.runPhase += (pl.giraffeTimer > 0 ? 0.24 : pl.berserkTimer > 0 ? 0.34 : 0.28);
+          if (Math.floor(pl.runPhase / Math.PI) !== prevHalf) {
+            VFX_ENGINE.spawnFootstepDust(game.particles, pl.x, pl.y, vx, vy, pl.giraffeTimer > 0);
+          }
+        }
+
+        if (pl.moving && pl.ultCd > 0 && ch.ult.charge.moveRate && ch.ult.charge.moveRate > 1) {
+          pl.ultCd = Math.max(0, pl.ultCd - (ch.ult.charge.moveRate - 1));
+        }
+
+        if (WIRYE_MAP.isSafeZone(pl.x, pl.y) && game.tick % 20 === 0 && pl.hp < pl.maxHp) {
+          pl.hp = Math.min(pl.maxHp, pl.hp + 35);
+        }
+
+        if (!WIRYE_MAP.isSafeZone(pl.x, pl.y) && game.tick - pl.lastCombatTick >= 270 && game.tick % 30 === 0 && pl.hp < pl.maxHp) {
+          const regen = Math.max(30, Math.round(pl.maxHp * 0.045));
+          pl.hp = Math.min(pl.maxHp, pl.hp + regen);
+          addFloatText(pl.x, pl.y - 38, `+${regen}`, "#4ADE80");
+        }
+
+        if (pl.trailTimer > 0) {
+          pl.trailTimer--;
+          pl.trailAcc++;
+          const movedD = Math.hypot(pl.x - pl.trailLastX, pl.y - pl.trailLastY);
+          if ((pl.trailAcc >= 22 && movedD >= 42) || (pl.trailAcc >= 48 && movedD >= 18)) {
+            const sx = pl.x - ((pl.x - pl.trailLastX) / movedD) * 32;
+            const sy = pl.y - ((pl.y - pl.trailLastY) / movedD) * 32;
+            pl.trailLastX = pl.x;
+            pl.trailLastY = pl.y;
+            pl.trailAcc = 0;
+            if (!WIRYE_MAP.isSolid(sx, sy, 14)) {
+              const kind = Math.random() > 0.45 ? "clone" : "obstacle";
+              game.effects.push({
+                type: kind, owner: "self",
+                x: sx, y: sy, life: 240, maxLife: 240,
+                char: pl.char, dir: pl.dir, lastFlipX: pl.lastFlipX, nick: pl.nick
+              });
+              wsSend({ type: "trail_spawn", kind, charId: pl.char.id, dir: pl.dir, lastFlipX: pl.lastFlipX, x: sx, y: sy });
+            }
+          }
+        }
+      } else {
+        pl.lastVx = 0;
+        pl.lastVy = 0;
+      }
+
+      const simMonsters = isClientSimulatingMonsters();
+      const isRelayNet = netTransport === "apps_script";
+      if (simMonsters && game.tick % 120 === 0) maintainLocalMonsters();
+
+      for (const rp of remotePlayers.values()) {
+        if (typeof rp.tx === "number" && typeof rp.ty === "number") {
+          if (isRelayNet) {
+            rp.snapAge = (rp.snapAge || 0) + 1;
+            if (rp.moving && rp.snapAge < 22 && ((rp.tvx || 0) !== 0 || (rp.tvy || 0) !== 0)) {
+              const stepTx = rp.tx + (rp.tvx || 0) * 0.65;
+              const stepTy = rp.ty + (rp.tvy || 0) * 0.65;
+              if (!WIRYE_MAP.isSolid(stepTx, stepTy, 12)) {
+                rp.tx = stepTx;
+                rp.ty = stepTy;
+              }
+            }
+          }
+          const lerpAlpha = isRelayNet ? 0.16 : 0.34;
+          rp.x += (rp.tx - rp.x) * lerpAlpha;
+          rp.y += (rp.ty - rp.y) * lerpAlpha;
+          if (Math.abs(rp.tx - rp.x) < 0.35) rp.x = rp.tx;
+          if (Math.abs(rp.ty - rp.y) < 0.35) rp.y = rp.ty;
+        }
+        if (rp.atkAnimTimer > 0) rp.atkAnimTimer--;
+        if (rp.turnSquash > 0) rp.turnSquash--;
+        if (rp.landSquash > 0) rp.landSquash--;
+        if (rp.moving && !(rp.dodge || rp.dashing)) {
+          rp.runPhase = (rp.runPhase || 0) + (rp.giraffe ? 0.24 : rp.berserk ? 0.34 : 0.28);
+        }
+      }
+
+      const aggroCfg = MOVEMENT_CONFIG.monsters.aggroRange;
+      for (const m of game.monsters) {
+        if (m.hit > 0) m.hit--;
+        if (m.atkCd > 0) m.atkCd--;
+        if (m.atkAnimTimer > 0) m.atkAnimTimer--;
+        if (m.slamImpactTimer > 0) m.slamImpactTimer--;
+
+        let stepDx = m.vx || 0;
+        let stepDy = m.vy || 0;
+
+        if (!simMonsters && typeof m.tx === "number" && typeof m.ty === "number") {
+          const prevX = m.x, prevY = m.y;
+          const mAlpha = isRelayNet ? 0.16 : 0.32;
+          m.x += (m.tx - m.x) * mAlpha;
+          m.y += (m.ty - m.y) * mAlpha;
+          if (Math.abs(m.tx - m.x) < 0.25) m.x = m.tx;
+          if (Math.abs(m.ty - m.y) < 0.25) m.y = m.ty;
+          stepDx = m.x - prevX;
+          stepDy = m.y - prevY;
+        } else if (simMonsters) {
+          if (m.stun > 0) m.stun--;
+          if (m.slow > 0) m.slow--;
+          if (Math.abs(m.vx) > 0.05 || Math.abs(m.vy) > 0.05) moveWithSlide(m, m.vx, m.vy, isSolid, m.r * 0.65);
+          m.vx *= 0.82; m.vy *= 0.82;
+
+          if (m.stun === 0) {
+            const dist = Math.hypot(pl.x - m.x, pl.y - m.y);
+            const spd = m.spd * (m.slow > 0 ? 0.5 : 1);
+            const aggroR = m.kind === "boss" ? aggroCfg.boss : aggroCfg.normal;
+            if (!pl.dead && !WIRYE_MAP.isSafeZone(pl.x, pl.y) && dist < aggroR && dist > m.r + 14) {
+              stepDx = ((pl.x - m.x) / dist) * spd;
+              stepDy = ((pl.y - m.y) / dist) * spd;
+              moveWithSlide(m, stepDx, stepDy, isSolid, m.r * 0.65);
+            } else {
+              stepDx = Math.cos(game.tick * 0.015 + m.phase) * spd * 0.35;
+              stepDy = Math.sin(game.tick * 0.018 + m.phase) * spd * 0.35;
+              moveWithSlide(m, stepDx, stepDy, isSolid, m.r * 0.65);
+            }
+          }
+        }
+
+        if (Math.abs(stepDx) > 0.08) m.lastFlipX = stepDx < 0;
+        const mSpdStep = m.kind === "slime" ? 0.16 : m.kind === "wolf" ? 0.26 : m.kind === "golem" ? 0.15 : 0.17;
+        m.animPhase = (typeof m.animPhase === "number" ? m.animPhase : (m.phase || 0)) + (m.stun > 0 ? 0 : mSpdStep);
+        if ((m.kind === "golem" || m.kind === "boss" || m.kind === "wolf") && !m.stun && Math.hypot(stepDx, stepDy) > 0.35 && game.tick % 16 === 0) {
+          VFX_ENGINE.spawnFootstepDust(game.particles, m.x, m.y, stepDx, stepDy, m.kind !== "wolf");
+        }
+
+        if (m.kind === "boss") {
+          let sp = 0;
+          for (let ei = 0; ei < game.effects.length; ei++) {
+            const ef = game.effects[ei];
+            if (ef.type === "bossSlam" && ef.life > 0 && Math.hypot(ef.x - m.x, ef.y - m.y) < 120) {
+              sp = Math.max(sp, 1 - ef.life / (ef.maxLife || 36));
+            }
+          }
+          m.slamProg = sp;
+        }
+
+        const dist = Math.hypot(pl.x - m.x, pl.y - m.y);
+
+        if (simMonsters && m.kind === "boss" && !pl.dead && m.stun === 0 && !WIRYE_MAP.isSafeZone(pl.x, pl.y)) {
+          if (typeof m.slamCd !== "number") m.slamCd = 140;
+          if (m.slamCd > 0) m.slamCd--;
+          if (m.slamCd <= 0 && dist <= 230) {
+            m.slamCd = 228;
+            game.effects.push({ type: "bossSlam", x: m.x, y: m.y, r: 135, life: 36, maxLife: 36, dmg: 95 });
+            if (isRelayNet) {
+              wsSend({ type: "boss_slam", x: Math.round(m.x), y: Math.round(m.y), r: 135, dmg: 95 });
+            }
+          }
+        }
+
+        if (!pl.dead && m.stun === 0 && dist <= m.r + 18 && m.atkCd === 0 && !WIRYE_MAP.isSafeZone(pl.x, pl.y)) {
+          m.atkCd = 50;
+          m.atkAnimMax = 18;
+          m.atkAnimTimer = 18;
+          m.atkAng = Math.atan2(pl.y - m.y, pl.x - m.x);
+          m.lastFlipX = Math.cos(m.atkAng) < 0;
+          if (isPlayerInvuln(pl)) {
+            addFloatText(pl.x, pl.y - 40, "회피!", "#FACC15");
+            VFX_ENGINE.spawnHitSparks(game.particles, pl.x, pl.y, "#FACC15", 8, 4.5);
+            if (ch.ult.charge.dodgeRefund) refundUlt(ch.ult.charge.dodgeRefund, false);
+          } else {
+            pl.hp -= m.dmg;
+            pl.lastCombatTick = game.tick;
+            pl.hitFlash = 8;
+            const dLen = dist || 1;
+            VFX_ENGINE.addShake(game.vfx, 7, (pl.x - m.x) / dLen, (pl.y - m.y) / dLen);
+            VFX_ENGINE.addDmgVignette(game.vfx, 0.36);
+            VFX_ENGINE.spawnHitSparks(game.particles, pl.x, pl.y, "#FB7185", 10, 5.2);
+            if (ch.ult.charge.tankRefund) refundUlt(ch.ult.charge.tankRefund, false);
+            addFloatText(pl.x, pl.y - 40, `-${m.dmg}`, "#FB7185");
+            if (pl.hp <= 0) {
+              pl.hp = 0; pl.dead = true;
+              document.getElementById("respawn-modal").classList.remove("hidden");
+            }
+          }
+        }
+      }
+
+      // Drops
+      for (let i = game.drops.length - 1; i >= 0; i--) {
+        const d = game.drops[i];
+        const dist = Math.hypot(pl.x - d.x, pl.y - d.y);
+        if (dist < dCfg.magnetRadius) {
+          d.x += (pl.x - d.x) * dCfg.magnetLerp; d.y += (pl.y - d.y) * dCfg.magnetLerp;
+        }
+        if (dist < dCfg.pickupRadius) {
+          if (d.type === "xp") {
+            pl.xp += d.val;
+            while (pl.xp >= pl.nextXp) {
+              pl.xp -= pl.nextXp; pl.lvl++;
+              pl.nextXp = Math.round(pl.nextXp * 1.28);
+              pl.maxHp += 65; pl.hp = pl.maxHp;
+              game.effects.push(VFX_ENGINE.makePillarEffect(pl.x, pl.y, "#FACC15", 54, 42));
+              VFX_ENGINE.spawnRingBurst(game.particles, pl.x, pl.y, 48, "#FDE047", 22, "star");
+              VFX_ENGINE.addShake(game.vfx, 8);
+              VFX_ENGINE.addFlash(game.vfx, "#FDE047", 0.16);
+              showToast(`✨ 레벨 업! Lv.${pl.lvl} (체력 +65 · 공격력 강화)`);
+            }
+          } else {
+            pl.hp = Math.min(pl.maxHp, pl.hp + d.val);
+            addFloatText(pl.x, pl.y - 36, `+${d.val} HP`, "#4ADE80");
+          }
+          game.drops.splice(i, 1);
+        }
+      }
+
+      // Effects
+      for (let i = game.effects.length - 1; i >= 0; i--) {
+        const e = game.effects[i];
+        if (e.delay && e.delay > 0) { e.delay--; continue; }
+        e.life--;
+
+        if (e.type === "bossSlam" && e.life === 1) {
+          for (const bm of game.monsters) {
+            if (bm.kind === "boss" && Math.hypot(bm.x - e.x, bm.y - e.y) < 160) {
+              bm.slamImpactTimer = 18;
+              bm.slamProg = 0;
+            }
+          }
+          const bd = Math.hypot(pl.x - e.x, pl.y - e.y);
+          if (bd < 680) VFX_ENGINE.addShake(game.vfx, Math.max(4, 16 * (1 - bd / 760)), 0, 1);
+          game.effects.push({ type: "ring", x: e.x, y: e.y, maxR: e.r, style: "quake", color: "#EF4444", life: 18, maxLife: 18 });
+          game.effects.push(VFX_ENGINE.makeCracksEffect(e.x, e.y, e.r, "#EF4444", 46));
+          VFX_ENGINE.spawnRingBurst(game.particles, e.x, e.y, e.r, "#F87171", 26, "rock");
+          if (!pl.dead && !WIRYE_MAP.isSafeZone(pl.x, pl.y) && bd <= e.r) {
+            if (isPlayerInvuln(pl)) {
+              addFloatText(pl.x, pl.y - 40, "대쉬 회피!", "#22D3EE");
+              VFX_ENGINE.spawnHitSparks(game.particles, pl.x, pl.y, "#FACC15", 10, 5.2);
+              if (ch.ult.charge.dodgeRefund) refundUlt(ch.ult.charge.dodgeRefund, false);
+            } else {
+              pl.hp -= e.dmg;
+              pl.lastCombatTick = game.tick;
+              pl.hitFlash = 8;
+              VFX_ENGINE.addShake(game.vfx, 11, 0, 1);
+              VFX_ENGINE.addDmgVignette(game.vfx, 0.42);
+              VFX_ENGINE.spawnHitSparks(game.particles, pl.x, pl.y, "#EF4444", 12, 6.0);
+              if (ch.ult.charge.tankRefund) refundUlt(ch.ult.charge.tankRefund, false);
+              addFloatText(pl.x, pl.y - 40, `-${e.dmg} (강타)`, "#FB7185", true);
+              if (pl.hp <= 0) {
+                pl.hp = 0; pl.dead = true;
+                document.getElementById("respawn-modal").classList.remove("hidden");
+              }
+            }
+          }
+        }
+
+        if (e.life <= 0) { game.effects.splice(i, 1); continue; }
+
+        if (e.type === "spikeZone") {
+          if (e.visualOnly) continue;
+          e.tickAcc++;
+          if (e.tickAcc % 30 === 0) {
+            [...game.monsters].forEach(m => { if (Math.hypot(m.x - e.x, m.y - e.y) <= e.r + m.r) damageMonster(m, 38, { slow: 50 }); });
+            for (const rp of remotePlayers.values()) { if (Math.hypot(rp.x - e.x, rp.y - e.y) <= e.r + 18) damageRemotePlayer(rp, 38, { slow: 50 }); }
+          }
+        } else if (e.type === "clone") {
+          if (e.owner === "self") {
+            let triggered = false;
+            for (const m of game.monsters) {
+              if (Math.hypot(m.x - e.x, m.y - e.y) <= 36 + m.r * 0.4) { triggered = true; break; }
+            }
+            if (!triggered) {
+              for (const rp of remotePlayers.values()) {
+                if (!rp.dead && !WIRYE_MAP.isSafeZone(rp.x, rp.y) && Math.hypot(rp.x - e.x, rp.y - e.y) <= 36) { triggered = true; break; }
+              }
+            }
+            if (triggered) {
+              hitCircleArea(e.x, e.y, 70, 55, { slow: 45 });
+              e.life = 0;
+              game.effects.splice(i, 1);
+              game.effects.push({ type: "ring", x: e.x, y: e.y, maxR: 70, color: "#38BDF8", life: 16, maxLife: 16 });
+              game.effects.push(VFX_ENGINE.makeLightningEffect(e.x - 16, e.y - 12, e.x + 18, e.y + 14, "#38BDF8", 12));
+              game.effects.push(VFX_ENGINE.makeLightningEffect(e.x + 16, e.y - 12, e.x - 18, e.y + 14, "#7DD3FC", 12));
+              VFX_ENGINE.spawnRingBurst(game.particles, e.x, e.y, 44, "#38BDF8", 16, "streak");
+              VFX_ENGINE.addShake(game.vfx, 5.5);
+              continue;
+            }
+          }
+        } else if (e.type === "homing") {
+          if (!e.trail) e.trail = [];
+          e.trail.push({ x: e.x, y: e.y });
+          if (e.trail.length > 8) e.trail.shift();
+          e.x += e.vx; e.y += e.vy;
+          if (game.tick % 3 === 0) {
+            VFX_ENGINE.spawnHitSparks(game.particles, e.x, e.y, e.color || "#34D399", 1, 1.8);
+          }
+          let blocked = WIRYE_MAP.isSolid(e.x, e.y, 4);
+          if (!blocked) {
+            for (const o of game.effects) {
+              if (o.type === "obstacle" && o.life > 0 && Math.abs(e.x - o.x) < 18 && Math.abs(e.y - o.y) < 18) {
+                blocked = true;
+                break;
+              }
+            }
+          }
+          if (blocked) {
+            VFX_ENGINE.spawnHitSparks(game.particles, e.x, e.y, e.color || "#34D399", 7, 4.2);
+            e.life = 0;
+            game.effects.splice(i, 1);
+            continue;
+          }
+
+          let target = null, targetKind = "monster", bestD = pCfg.homingAcquireRange;
+          for (const m of game.monsters) {
+            const d = Math.hypot(m.x - e.x, m.y - e.y);
+            if (d < bestD) { bestD = d; target = m; targetKind = "monster"; }
+          }
+          for (const rp of remotePlayers.values()) {
+            if (rp.dead || WIRYE_MAP.isSafeZone(rp.x, rp.y)) continue;
+            const d = Math.hypot(rp.x - e.x, rp.y - e.y);
+            if (d < bestD) { bestD = d; target = rp; targetKind = "player"; }
+          }
+          for (const c of game.effects) {
+            if (c.type === "clone" && c.owner === "remote" && c.life > 0) {
+              const d = Math.hypot(c.x - e.x, c.y - e.y);
+              if (d < bestD) { bestD = d; target = c; targetKind = "clone"; }
+            }
+          }
+          if (target) {
+            const dx = target.x - e.x, dy = target.y - e.y, d = Math.hypot(dx, dy) || 1;
+            e.vx += (dx / d) * pCfg.homingTurnRate; e.vy += (dy / d) * pCfg.homingTurnRate;
+            const sp = Math.hypot(e.vx, e.vy);
+            if (sp > pCfg.homingSpeed) { e.vx = (e.vx / sp) * pCfg.homingSpeed; e.vy = (e.vy / sp) * pCfg.homingSpeed; }
+            const hitR = (targetKind === "monster" ? target.r : 18) + pCfg.homingHitPadding;
+            if (d < hitR) {
+              VFX_ENGINE.spawnHitSparks(game.particles, e.x, e.y, e.color || "#34D399", 8, 4.8);
+              if (!e.visualOnly) {
+                if (targetKind === "clone") {
+                  target.life = 0;
+                  game.effects.push({ type: "ring", x: target.x, y: target.y, maxR: 56, color: "#38BDF8", life: 14, maxLife: 14 });
+                } else if (targetKind === "player") {
+                  damageRemotePlayer(target, e.dmg);
+                } else {
+                  damageMonster(target, e.dmg);
+                }
+              }
+              e.life = 0;
+              game.effects.splice(i, 1);
+            }
+          }
+        }
+      }
+
+      for (let i = game.floats.length - 1; i >= 0; i--) {
+        const f = game.floats[i];
+        f.x += f.vx || 0;
+        f.y += (typeof f.vy === "number" ? f.vy : -0.8);
+        if (typeof f.vy === "number") f.vy *= 0.92;
+        if (--f.life <= 0) game.floats.splice(i, 1);
+      }
+
+      if (netTransport === "ws" && game.tick % 3 === 0) {
+        wsSend({
+          type: "state", x: pl.x, y: pl.y, dir: pl.dir, moving: pl.moving, lastFlipX: pl.lastFlipX,
+          hp: pl.hp, maxHp: pl.maxHp, lvl: pl.lvl,
+          giraffe: pl.giraffeTimer > 0, berserk: pl.berserkTimer > 0,
+          dodge: pl.dodgeTimer > 0, dashing: pl.uDashTimer > 0, dead: pl.dead
+        });
+      }
+
+      // HUD DOM Updates (cached refs & dirty-checked)
+      setHudText("name", hudEls.name, `${pl.nick} (${ch.name})`);
+      setHudText("lvl", hudEls.lvl, `Lv.${pl.lvl}`);
+      const capHp = pl.maxHp + (pl.giraffeTimer > 0 ? 240 : 0) + (pl.berserkTimer > 0 ? 260 : 0);
+      const hpPct = Math.max(0, Math.min(100, Math.round((pl.hp / capHp) * 100)));
+      if (Math.abs(hpPct - pl.lagHpPct) < 0.25) pl.lagHpPct = hpPct;
+      else pl.lagHpPct += (hpPct - pl.lagHpPct) * 0.08;
+      const lagDisp = (Math.round(Math.max(hpPct, pl.lagHpPct) * 2) / 2).toFixed(1) + "%";
+      setHudWidth("hpLag", hudEls.hpLag, lagDisp);
+      setHudWidth("hpBar", hudEls.hpBar, `${hpPct}%`);
+      setHudText("hpTxt", hudEls.hpTxt, `${Math.round(pl.hp)} / ${capHp}`);
+      setHudWidth("xpBar", hudEls.xpBar, `${Math.min(100, Math.round((pl.xp / pl.nextXp) * 100))}%`);
+      setHudText("kills", hudEls.kills, String(pl.kills));
+      const netTxt = onlineMode
+        ? `${Math.max(1, 1 + remotePlayers.size)}명 접속${serverPingMs != null ? ` · ${serverPingMs}ms` : ""}`
+        : (SOLO_BETA ? "솔로 베타" : "솔로");
+      setHudText("net", hudEls.net, netTxt);
+      setHudText("zone", hudEls.zone, `📍 ${WIRYE_MAP.getZoneName(pl.x, pl.y)}`);
+
+      // Active buff badges above PC HUD (pre-allocated spans, zero innerHTML)
+      setHudHidden("bGHide", hudEls.buffGiraffe, !(pl.giraffeTimer > 0));
+      if (pl.giraffeTimer > 0) setHudText("bG", hudEls.buffGiraffe, `🦒 기린 변신 ${(pl.giraffeTimer / 60).toFixed(1)}s`);
+      setHudHidden("bBHide", hudEls.buffBerserk, !(pl.berserkTimer > 0));
+      if (pl.berserkTimer > 0) setHudText("bB", hudEls.buffBerserk, `🔥 광폭화 ${(pl.berserkTimer / 60).toFixed(1)}s`);
+      setHudHidden("bTHide", hudEls.buffTrail, !(pl.trailTimer > 0));
+      if (pl.trailTimer > 0) setHudText("bT", hudEls.buffTrail, `✨ 분신 전개 ${(pl.trailTimer / 60).toFixed(1)}s`);
+      setHudHidden("bSHide", hudEls.buffSlow, !(pl.slowTimer > 0));
+      if (pl.slowTimer > 0) setHudText("bS", hudEls.buffSlow, `둔화 ${(pl.slowTimer / 60).toFixed(1)}s`);
+
+      setHudHidden("atkCdHide", hudEls.atkCd, !(pl.atkCd > 0));
+      if (pl.atkCd > 0) setHudText("atkCd", hudEls.atkCd, (pl.atkCd / 60).toFixed(2));
+      setHudHidden("ultCdHide", hudEls.ultCd, !(pl.ultCd > 0));
+      if (pl.ultCd > 0) setHudText("ultCd", hudEls.ultCd, (pl.ultCd / 60).toFixed(1));
+      setHudHidden("dashCdHide", hudEls.dashCd, !(pl.uDashCd > 0));
+      if (pl.uDashCd > 0) setHudText("dashCd", hudEls.dashCd, (pl.uDashCd / 60).toFixed(1));
+
+      const atkMax = Math.max(1, getBasicCdFrames(pl));
+      const atkPct = pl.atkCd <= 0 ? 100 : Math.max(0, Math.round((1 - pl.atkCd / atkMax) * 100));
+      setHudText("pcAtkName", hudEls.pcAtkName, ch.basic.name);
+      setHudWidth("pcAtkFill", hudEls.pcAtkFill, `${atkPct}%`);
+      setHudText("pcAtkCd", hudEls.pcAtkCd, pl.atkCd <= 0 ? "준비" : `${(pl.atkCd / 60).toFixed(2)}s`);
+
+      const ultMax = Math.max(1, pl.ultMaxCd || getUltMaxCdFrames(pl));
+      const ultPct = pl.ultCd <= 0 ? 100 : Math.max(0, Math.min(99, Math.round((1 - pl.ultCd / ultMax) * 100)));
+      setHudText("pcUltName", hudEls.pcUltName, ch.ult.name);
+      setHudWidth("pcUltFill", hudEls.pcUltFill, `${ultPct}%`);
+      setHudText("pcUltCd", hudEls.pcUltCd, pl.ultCd <= 0 ? "READY" : `${ultPct}% (${(pl.ultCd / 60).toFixed(1)}s)`);
+      setHudShadow("pcUltShadow", hudEls.pcUltSlot, pl.ultCd <= 0 ? "0 0 18px rgba(251,191,36,0.45)" : "none");
+
+      const dashMax = Math.max(1, pl.uDashMaxCd || 108);
+      const dashPct = pl.uDashCd <= 0 ? 100 : Math.max(0, Math.round((1 - pl.uDashCd / dashMax) * 100));
+      setHudWidth("pcDashFill", hudEls.pcDashFill, `${dashPct}%`);
+      setHudText("pcDashCd", hudEls.pcDashCd, pl.uDashCd <= 0 ? "준비" : `${(pl.uDashCd / 60).toFixed(1)}s`);
+      setHudShadow("pcDashShadow", hudEls.pcDashSlot, pl.uDashCd <= 0 ? "0 0 14px rgba(34,211,238,0.35)" : "none");
+    }
+
+    const nameWidthCache = new Map();
+    function drawNameplate(x, y, text, textColor = "#FFFFFF", isBoss = false) {
+      ctx.save();
+      ctx.font = isBoss
+        ? "900 13px 'Pretendard', system-ui, sans-serif"
+        : "700 12px 'Pretendard', system-ui, sans-serif";
+      const wKey = (isBoss ? "B:" : "N:") + text;
+      let mw = nameWidthCache.get(wKey);
+      if (mw === undefined) {
+        if (nameWidthCache.size > 128) nameWidthCache.clear();
+        mw = Math.ceil(ctx.measureText(text).width);
+        nameWidthCache.set(wKey, mw);
+      }
+      const tw = mw + (isBoss ? 22 : 16);
+      const h = isBoss ? 22 : 20;
+      const bx = Math.round(x - tw / 2);
+      const by = Math.round(y - h);
+      ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+      ctx.fillRect(bx, by, tw, h);
+      if (isBoss) {
+        ctx.strokeStyle = "#FACC15";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(bx, by, tw, h);
+      }
+      ctx.fillStyle = textColor;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, Math.round(x), Math.round(by + h / 2 + 0.5));
+      ctx.restore();
+    }
+
+    function drawDropItem(d, tick) {
+      const bob = Math.sin(tick * 0.14 + d.x * 0.05) * 3;
+      ctx.save();
+      ctx.translate(d.x, d.y + bob);
+      if (d.type === "xp") {
+        ctx.fillStyle = "rgba(56, 189, 248, 0.28)";
+        ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#38BDF8";
+        ctx.beginPath();
+        ctx.moveTo(0, -8); ctx.lineTo(7, 0); ctx.lineTo(0, 8); ctx.lineTo(-7, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "#E0F2FE"; ctx.lineWidth = 1.5; ctx.stroke();
+      } else {
+        ctx.fillStyle = "rgba(74, 222, 128, 0.28)";
+        ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#22C55E";
+        ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(-5, -1.6, 10, 3.2);
+        ctx.fillRect(-1.6, -5, 3.2, 10);
+      }
+      ctx.restore();
+    }
+
+    function drawGame() {
+      if (viewCssW <= 0 || viewCssH <= 0) resizeCanvas();
+      const W = viewCssW;
+      const H = viewCssH;
+      const pl = game.player;
+      const { ox, oy, tilt } = VFX_ENGINE.getCameraShakeOffset(game.vfx);
+      const baseCam = getCamera();
+      const { viewW, viewH, zoom } = baseCam;
+      const camX = baseCam.camX + ox;
+      const camY = baseCam.camY + oy;
+
+      ctx.setTransform(canvasDpr, 0, 0, canvasDpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      ctx.save();
+      if (Math.abs(tilt) > 0.0005) {
+        ctx.translate(W / 2, H / 2);
+        ctx.rotate(tilt);
+        ctx.translate(-W / 2, -H / 2);
+      }
+      ctx.scale(zoom, zoom);
+      ctx.translate(-camX, -camY);
+
+      // 1. Pre-3D Wirye Map (with exact 3 landmark labels & safe/boss rings)
+      WIRYE_MAP.drawViewport(ctx, camX, camY, viewW, viewH, game.tick);
+
+      // 2. Ground VFX (cracks, spike zones, heal rings, boss slam telegraphs, obstacles, clones, afterimages)
+      VFX_ENGINE.drawGroundEffects(ctx, game.effects, game.tick);
+
+      // 3. Drops
+      for (const d of game.drops) {
+        if (d.x < camX - 40 || d.x > camX + viewW + 40 || d.y < camY - 40 || d.y > camY + viewH + 40) continue;
+        drawDropItem(d, game.tick);
+      }
+
+      // 4. Touch drag aim indicator (in world coordinates)
+      if (game.aim.active && !pl.dead) {
+        const spec = game.aim.isUlt ? pl.char.ult : pl.char.basic;
+        const { dx, dy, mag } = game.aim;
+        const ang = Math.atan2(dy, dx);
+        const fill = game.aim.isUlt ? "rgba(251,191,36,0.28)" : "rgba(56,189,248,0.28)";
+        const stroke = game.aim.isUlt ? "#F59E0B" : "#0284C7";
+        ctx.save();
+        if (spec.aimType === "line" || spec.aimType === "wide_line" || spec.aimType === "dash") {
+          const w = spec.aimType === "wide_line" ? 32 : 16;
+          ctx.translate(pl.x, pl.y); ctx.rotate(ang);
+          ctx.fillStyle = fill; ctx.fillRect(0, -w / 2, spec.rangePx, w);
+          ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.strokeRect(0, -w / 2, spec.rangePx, w);
+        } else if (spec.aimType === "cone") {
+          ctx.fillStyle = fill; ctx.beginPath(); ctx.moveTo(pl.x, pl.y);
+          ctx.arc(pl.x, pl.y, spec.rangePx, ang - 1.0, ang + 1.0); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke();
+        } else if (spec.aimType === "self_aoe") {
+          ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(pl.x, pl.y, spec.rangePx, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke();
+        } else if (spec.aimType === "target_aoe") {
+          const tx = pl.x + dx * spec.rangePx * Math.max(0.25, mag);
+          const ty = pl.y + dy * spec.rangePx * Math.max(0.25, mag);
+          ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+          ctx.beginPath(); ctx.moveTo(pl.x, pl.y); ctx.lineTo(tx, ty); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(tx, ty, 105, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 5. PC directional aim chevron around player
+      if (inputMode === "pc" && game.mouse.inside && !pl.dead) {
+        const wx = camX + game.mouse.x / zoom;
+        const wy = camY + game.mouse.y / zoom;
+        const ang = Math.atan2(wy - pl.y, wx - pl.x);
+        ctx.save();
+        ctx.translate(pl.x, pl.y + 6);
+        ctx.rotate(ang);
+        ctx.fillStyle = pl.char.accent || "#38BDF8";
+        ctx.strokeStyle = "#0F172A";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(30, 0); ctx.lineTo(20, -5); ctx.lineTo(23, 0); ctx.lineTo(20, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 6. Y-Sorted Actors (Monsters, Remote Players, Local Player)
+      const actors = [];
+
+      for (const m of game.monsters) {
+        if (m.x < camX - 130 || m.x > camX + viewW + 130 || m.y < camY - 130 || m.y > camY + viewH + 130) continue;
+        actors.push({
+          sortY: m.y + m.r,
+          draw() {
+            drawMonsterHiRes(ctx, m, game.tick);
+            // Monster HP bar (tracks jumping slime/wolf and rearing boss smoothly)
+            let hopLift = 0;
+            if (m.kind === "boss" && m.slamProg > 0) hopLift = Math.round(m.slamProg * 16);
+            else if (m.kind === "slime" && !(m.stun > 0)) hopLift = Math.max(0, Math.round(Math.sin(m.animPhase || 0) * 10));
+            else if (m.kind === "wolf" && !(m.stun > 0)) hopLift = Math.max(0, Math.round(Math.sin(m.animPhase || 0) * 6));
+            const bw = m.kind === "boss" ? 114 : Math.max(46, m.r * 2.4);
+            const barY = m.y - (m.kind === "boss" ? 100 : m.kind === "golem" ? 66 : m.kind === "wolf" ? 50 : 40) - hopLift;
+            ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+            ctx.fillRect(Math.round(m.x - bw / 2 - 1), Math.round(barY - 1), bw + 2, 7);
+            ctx.fillStyle = m.kind === "boss" ? "#F59E0B" : "#EF4444";
+            ctx.fillRect(Math.round(m.x - bw / 2), Math.round(barY), Math.max(0, Math.round(bw * (m.hp / m.maxHp))), 5);
+            if (m.kind === "boss") {
+              drawNameplate(m.x, barY - 4, `👑 ${m.name}`, "#FDE047", true);
+            }
+          }
+        });
+      }
+
+      for (const rp of remotePlayers.values()) {
+        if (rp.dead) continue;
+        if (rp.x < camX - 100 || rp.x > camX + viewW + 100 || rp.y < camY - 100 || rp.y > camY + viewH + 100) continue;
+        const ch = CHARACTERS.find(c => c.id === rp.charId) || CHARACTERS[0];
+        const sc = rp.giraffe ? 1.5 : 1;
+        const oyOff = rp.giraffe ? 43 : 38;
+        const step = rp.moving ? [0, 1, 2, 1][Math.floor(game.tick / 7) % 4] : 1;
+        actors.push({
+          sortY: rp.y + 14,
+          draw() {
+            ctx.save();
+            if (rp.dodge || rp.dashing) ctx.globalAlpha = 0.58;
+            drawCharHiRes(ctx, ch, Math.round(rp.x - 24 * sc), Math.round(rp.y - oyOff * sc), sc, rp.dir || "down", step, game.tick, {
+              giraffe: !!rp.giraffe, berserk: !!rp.berserk,
+              dashing: !!(rp.dodge || rp.dashing),
+              moving: !!rp.moving, lastFlipX: !!rp.lastFlipX,
+              runPhase: rp.runPhase || 0,
+              turnSquash: rp.turnSquash || 0, landSquash: rp.landSquash || 0,
+              atkAnim: rp.atkAnimTimer || 0, atkMaxAnim: rp.atkAnimMax || 18,
+              atkAng: rp.atkAng || 0, atkIsUlt: !!rp.atkIsUlt,
+              atkCombo: rp.atkCombo || 0, atkCharId: rp.atkCharId || ch.id
+            });
+            ctx.restore();
+            const topY = rp.y - (rp.giraffe ? 90 : 48);
+            ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+            ctx.fillRect(Math.round(rp.x - 25), Math.round(topY), 50, 6);
+            ctx.fillStyle = "#4ADE80";
+            ctx.fillRect(Math.round(rp.x - 24), Math.round(topY + 1), Math.max(0, Math.round(48 * (rp.hp / (rp.maxHp || 1000)))), 4);
+            drawNameplate(rp.x, topY - 3, `${rp.nick} Lv.${rp.lvl || 1}`, "#86EFAC", false);
+          }
+        });
+      }
+
+      if (!pl.dead) {
+        const isGiraffe = pl.giraffeTimer > 0;
+        const sc = isGiraffe ? 1.5 : 1;
+        const oyOff = isGiraffe ? 43 : 38;
+        const step = pl.moving ? [0, 1, 2, 1][Math.floor(game.tick / 7) % 4] : 1;
+        actors.push({
+          sortY: pl.y + 14,
+          draw() {
+            VFX_ENGINE.drawPlayerAuras(ctx, pl, game.tick);
+            ctx.save();
+            if (isPlayerInvuln(pl)) ctx.globalAlpha = 0.58;
+            drawCharHiRes(ctx, pl.char, Math.round(pl.x - 24 * sc), Math.round(pl.y - oyOff * sc), sc, pl.dir || "down", step, game.tick, {
+              giraffe: isGiraffe, berserk: pl.berserkTimer > 0,
+              dashing: pl.uDashTimer > 0 || pl.dodgeTimer > 0,
+              moving: pl.moving, lastFlipX: pl.lastFlipX,
+              runPhase: pl.runPhase, turnSquash: pl.turnSquash, landSquash: pl.landSquash,
+              atkAnim: pl.atkAnimTimer, atkMaxAnim: pl.atkAnimMax, atkAng: pl.atkAng,
+              atkIsUlt: pl.atkIsUlt, atkCombo: pl.atkCombo, atkCharId: pl.atkCharId,
+              stunTimer: pl.stunTimer, hitFlash: pl.hitFlash
+            });
+            ctx.restore();
+            drawNameplate(pl.x, pl.y - (isGiraffe ? 90 : 48), pl.nick, "#FFFFFF", false);
+          }
+        });
+      }
+
+      actors.sort((a, b) => a.sortY - b.sortY);
+      for (let i = 0; i < actors.length; i++) actors[i].draw();
+
+      // Seo Yeonwoo clone plates
+      for (const e of game.effects) {
+        if (e.type === "clone" && e.life > 0) {
+          const isSelf = e.owner !== "remote";
+          drawNameplate(e.x, e.y - 48, isSelf ? "분신" : (e.nick || "서연우"), isSelf ? "#7DD3FC" : "#86EFAC", false);
+        }
+      }
+
+      // 7. Foreground Flashy VFX, Particles & Floating Damage Numbers
+      VFX_ENGINE.drawForegroundEffects(ctx, game.effects, game.tick);
+      VFX_ENGINE.drawParticles(ctx, game.particles);
+      VFX_ENGINE.drawFloatingTexts(ctx, game.floats);
+
+      ctx.restore();
+
+      // 8. Screen-space PC Crosshair & VFX Screen Overlays
+      if (inputMode === "pc" && game.mouse.inside && !pl.dead) {
+        const mx = Math.round(game.mouse.x), my = Math.round(game.mouse.y);
+        ctx.save();
+        ctx.strokeStyle = "rgba(15, 23, 42, 0.9)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(mx - 10, my); ctx.lineTo(mx - 3, my);
+        ctx.moveTo(mx + 3, my); ctx.lineTo(mx + 10, my);
+        ctx.moveTo(mx, my - 10); ctx.lineTo(mx, my - 3);
+        ctx.moveTo(mx, my + 3); ctx.lineTo(mx, my + 10);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#F8FAFC";
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.fillStyle = pl.char.accent || "#38BDF8";
+        ctx.beginPath(); ctx.arc(mx, my, 2, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      VFX_ENGINE.drawScreenOverlays(ctx, W, H, game.vfx, pl, game.tick);
+
+      // 9. Minimap (throttled to ~30 Hz; forceMinimap triggers immediate draw on enterWorld)
+      if (forceMinimap || (game.tick & 1) === 0) {
+        forceMinimap = false;
+        const mw = miniCanvas.width, mh = miniCanvas.height;
+        const sxm = mw / WIRYE_MAP.WORLD_W, sym = mh / WIRYE_MAP.WORLD_H;
+        const px = pl.x * sxm, py = pl.y * sym;
+
+        mctx.save();
+        WIRYE_MAP.drawMinimap(mctx, mw, mh);
+
+        // 9a. Subtle full-map crosshair guide lines centered on player with 10px center gap
+        mctx.strokeStyle = "rgba(34, 211, 238, 0.34)";
+        mctx.lineWidth = 1;
+        mctx.beginPath();
+        if (px - 10 > 0) { mctx.moveTo(0, py); mctx.lineTo(px - 10, py); }
+        if (px + 10 < mw) { mctx.moveTo(px + 10, py); mctx.lineTo(mw, py); }
+        if (py - 10 > 0) { mctx.moveTo(px, 0); mctx.lineTo(px, py - 10); }
+        if (py + 10 < mh) { mctx.moveTo(px, py + 10); mctx.lineTo(px, mh); }
+        mctx.stroke();
+
+        // 9b. Monsters & remote players
+        for (const m of game.monsters) {
+          const mx = m.x * sxm, my = m.y * sym;
+          if (m.kind === "boss") {
+            mctx.fillStyle = "#020617";
+            mctx.fillRect(mx - 2.75, my - 2.75, 5.5, 5.5);
+            mctx.fillStyle = "#FACC15";
+            mctx.fillRect(mx - 1.75, my - 1.75, 3.5, 3.5);
+          } else {
+            mctx.fillStyle = "#EF4444";
+            mctx.fillRect(mx - 1.25, my - 1.25, 2.5, 2.5);
+          }
+        }
+        for (const rp of remotePlayers.values()) {
+          if (rp.dead) continue;
+          const rx = rp.x * sxm, ry = rp.y * sym;
+          mctx.fillStyle = "#020617";
+          mctx.fillRect(rx - 3, ry - 3, 6, 6);
+          mctx.fillStyle = "#4ADE80";
+          mctx.fillRect(rx - 2, ry - 2, 4, 4);
+        }
+
+        // 9c. Camera sight box
+        const vx = baseCam.camX * sxm, vy = baseCam.camY * sym;
+        const vw = Math.max(7, viewW * sxm), vh = Math.max(5, viewH * sym);
+        mctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+        mctx.fillRect(vx, vy, vw, vh);
+        mctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+        mctx.lineWidth = 1.2;
+        mctx.strokeRect(vx, vy, vw, vh);
+
+        // 9d. High-contrast Player Self-Marker (drawn LAST on top of everything)
+        const pulseP = (game.tick % 54) / 54;
+        mctx.fillStyle = "rgba(34, 211, 238, 0.22)";
+        mctx.beginPath(); mctx.arc(px, py, 9.5, 0, Math.PI * 2); mctx.fill();
+
+        mctx.strokeStyle = `rgba(34, 211, 238, ${((1 - pulseP) * 0.92).toFixed(3)})`;
+        mctx.lineWidth = 2;
+        mctx.beginPath(); mctx.arc(px, py, 6 + pulseP * 14, 0, Math.PI * 2); mctx.stroke();
+
+        // Facing / aim direction pointer
+        let aimAng = pl.dir === "left" ? Math.PI : pl.dir === "right" ? 0 : pl.dir === "up" ? -Math.PI / 2 : Math.PI / 2;
+        if (inputMode === "pc" && game.mouse.inside) {
+          aimAng = Math.atan2((baseCam.camY + game.mouse.y / zoom) - pl.y, (baseCam.camX + game.mouse.x / zoom) - pl.x);
+        }
+        mctx.fillStyle = "#FFFFFF";
+        mctx.strokeStyle = "#020617";
+        mctx.lineWidth = 1.6;
+        mctx.beginPath();
+        mctx.moveTo(px + Math.cos(aimAng) * 11, py + Math.sin(aimAng) * 11);
+        mctx.lineTo(px + Math.cos(aimAng + 0.55) * 5.5, py + Math.sin(aimAng + 0.55) * 5.5);
+        mctx.lineTo(px + Math.cos(aimAng - 0.55) * 5.5, py + Math.sin(aimAng - 0.55) * 5.5);
+        mctx.closePath();
+        mctx.fill();
+        mctx.stroke();
+
+        // Layered pinpoint dot
+        mctx.fillStyle = "#020617";
+        mctx.beginPath(); mctx.arc(px, py, 6.2, 0, Math.PI * 2); mctx.fill();
+        mctx.fillStyle = "#FFFFFF";
+        mctx.beginPath(); mctx.arc(px, py, 4.7, 0, Math.PI * 2); mctx.fill();
+        mctx.fillStyle = "#00F5FF";
+        mctx.beginPath(); mctx.arc(px, py, 3.2, 0, Math.PI * 2); mctx.fill();
+        mctx.fillStyle = "#FFFFFF";
+        mctx.beginPath(); mctx.arc(px, py, 1.2, 0, Math.PI * 2); mctx.fill();
+
+        // Compact "나" pill badge
+        const lblX = Math.max(13, Math.min(mw - 13, px));
+        const lblY = py < 26 ? py + 15 : py - 15;
+        mctx.fillStyle = "rgba(2, 6, 23, 0.92)";
+        mctx.strokeStyle = "#22D3EE";
+        mctx.lineWidth = 1;
+        mctx.beginPath(); mctx.roundRect(lblX - 9, lblY - 6, 18, 12, 4); mctx.fill(); mctx.stroke();
+        mctx.fillStyle = "#FFFFFF";
+        mctx.font = "bold 9px sans-serif";
+        mctx.textAlign = "center";
+        mctx.textBaseline = "middle";
+        mctx.fillText("나", lblX, lblY + 0.5);
+
+        mctx.restore();
+      }
+    }
+
+    // =========================================================================
+    // 6. CHARACTER SELECT SCREEN (MATCHING audit_2d_select.png)
+    // =========================================================================
+    let selectTick = 0;
+
+    function renderSelectScreen() {
+      const grid = document.getElementById("select-grid");
+      grid.innerHTML = "";
+      CHARACTERS.forEach(c => {
+        const selected = c.id === selectedCharId;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.charId = c.id;
+        btn.className = selected
+          ? "rounded-xl p-2.5 flex items-center gap-3 text-left transition-all border border-sky-400 bg-sky-950/40 ring-1 ring-sky-400/50 shadow-lg shadow-sky-500/10"
+          : "rounded-xl p-2.5 flex items-center gap-3 text-left transition-all border border-slate-700/80 bg-slate-900/75 hover:border-slate-500 hover:bg-slate-800/80";
+        btn.onclick = () => {
+          if (selectedCharId !== c.id) {
+            selectedCharId = c.id;
+            renderSelectScreen();
+          }
+        };
+
+        const thumbWrap = document.createElement("div");
+        thumbWrap.className = "w-14 h-14 shrink-0 rounded-lg bg-slate-950/90 border border-slate-800 flex items-center justify-center overflow-hidden";
+        const cvs = document.createElement("canvas");
+        cvs.width = 80;
+        cvs.height = 80;
+        cvs.className = "w-14 h-14 block";
+        const cctx = cvs.getContext("2d");
+        cctx.imageSmoothingEnabled = false;
+        drawCharHiRes(cctx, c, 0, 0, 1, "right", 1, 0, { fitBox: 80 });
+        thumbWrap.appendChild(cvs);
+
+        const info = document.createElement("div");
+        info.className = "min-w-0 flex-1";
+        info.innerHTML = `
+          <div class="truncate">
+            <span class="font-bold text-sm text-white">${c.name}</span>
+            <span class="text-slate-400 text-xs">(${c.gender})</span>
+          </div>
+          <div class="text-[11px] text-slate-400 truncate mt-0.5">${c.appearance}</div>
+          <div class="text-xs font-bold text-sky-400 truncate mt-0.5">${c.role}</div>
+        `;
+
+        btn.appendChild(thumbWrap);
+        btn.appendChild(info);
+        grid.appendChild(btn);
+      });
+
+      const cur = CHARACTERS.find(c => c.id === selectedCharId);
+      document.getElementById("sel-name").textContent = `${cur.name} (${cur.gender}/${cur.appearance})`;
+      document.getElementById("sel-role").textContent = cur.role;
+      document.getElementById("sel-basic").textContent = `기본(${cur.basic.cd.toFixed(2)}초): ${cur.basic.name} — ${cur.basic.desc}`;
+      document.getElementById("sel-ult").textContent = `궁극기(${cur.ult.cd.toFixed(1)}초 · ${cur.ult.charge.label}): ${cur.ult.name} — ${cur.ult.desc}`;
+    }
+
+    function updateSelectPreviewCanvas() {
+      if (gameRunning) return;
+      selectTick++;
+      const cur = CHARACTERS.find(c => c.id === selectedCharId);
+      const pcvs = document.getElementById("sel-preview");
+      const pctx = pcvs.getContext("2d");
+      pctx.save();
+      pctx.imageSmoothingEnabled = false;
+      pctx.clearRect(0, 0, pcvs.width, pcvs.height);
+      drawCharHiRes(pctx, cur, 0, 0, 1, "right", 1, selectTick, { fitBox: 80, demoCycle: true, atkCharId: cur.id });
+      pctx.restore();
+    }
+
+    function enterWorld() {
+      const cur = CHARACTERS.find(c => c.id === selectedCharId);
+      const nick = document.getElementById("nick-input").value.trim() || cur.name;
+      const pl = game.player;
+      pl.char = cur; pl.nick = nick;
+      pl.maxHp = cur.stats.hp; pl.hp = cur.stats.hp; pl.lagHpPct = 100;
+      pl.lvl = 1; pl.xp = 0; pl.nextXp = 70; pl.kills = 0;
+
+      pl.x = WIRYE_MAP.SPAWN_X; pl.y = WIRYE_MAP.SPAWN_Y;
+      pl.dir = "down"; pl.moving = false;
+      pl.lastFlipX = false; pl.runPhase = 0; pl.stepSoundBeat = 0; pl.turnSquash = 0; pl.landSquash = 0;
+      pl.atkAnimTimer = 0; pl.atkAnimMax = 18; pl.atkAng = 0; pl.atkIsUlt = false; pl.atkCombo = 0; pl.atkCharId = cur.id; pl.hitFlash = 0;
+      pl.atkCd = 0; pl.ultCd = 0; pl.ultMaxCd = getUltMaxCdFrames(pl);
+      pl.stunTimer = 0; pl.slowTimer = 0;
+      pl.giraffeTimer = 0; pl.berserkTimer = 0; pl.trailTimer = 0; pl.trailAcc = 0;
+      pl.trailLastX = pl.x; pl.trailLastY = pl.y;
+      pl.dodgeTimer = 0;
+      pl.uDashTimer = 0; pl.uDashCd = 0;
+      pl.uDashMaxCd = Math.round((cur.id === "jang_kijun" ? MOVEMENT_CONFIG.player.kijunUniversalDashCdSec : MOVEMENT_CONFIG.player.universalDashCdSec) * 60);
+      pl.castRefundUsed = 0;
+      pl.lastCombatTick = game.tick;
+      pl.dead = false;
+      game.bossRespawnTick = 0;
+      game.effects = []; game.drops = [];
+      game.particles = [];
+      game.vfx = VFX_ENGINE.createVfxState();
+
+      if (netTransport === "apps_script") {
+        if (isRelayHost() || !relayHostId) spawnLocalMonsters();
+        wsSend({ type: "join", charId: cur.id, nick, x: pl.x, y: pl.y, dir: pl.dir, lastFlipX: pl.lastFlipX, hp: pl.hp, maxHp: pl.maxHp, lvl: pl.lvl });
+      } else if (onlineMode) {
+        wsSend({ type: "join", charId: cur.id, nick, x: pl.x, y: pl.y, dir: pl.dir, lastFlipX: pl.lastFlipX, hp: pl.hp, maxHp: pl.maxHp, lvl: pl.lvl });
+      } else {
+        spawnLocalMonsters();
+        appendChat("", `🏫 ${nick}님이 위례솔중학교에 입장했습니다!`, true);
+      }
+
+      document.getElementById("select-screen").classList.add("hidden");
+      document.getElementById("respawn-modal").classList.add("hidden");
+      document.getElementById("game-screen").classList.remove("hidden");
+      applyInputModeUI();
+      syncChatModeUI();
+      setHudText("net", hudEls.net, onlineMode
+        ? `${Math.max(1, 1 + remotePlayers.size)}명 접속${serverPingMs != null ? ` · ${serverPingMs}ms` : ""}`
+        : (SOLO_BETA ? "솔로 베타" : "솔로"));
+      resizeCanvas();
+      forceMinimap = true;
+      showToast(`🏫 ${nick}님이 위례솔중학교에 입장했습니다!`);
+      gameRunning = true;
+      if (netTransport === "apps_script") scheduleRelaySync(20);
+    }
+
+    document.getElementById("btn-enter").onclick = enterWorld;
+    document.getElementById("btn-switch").onclick = () => {
+      gameRunning = false;
+      game.codes = {};
+      game.mouse.leftDown = false;
+      if (onlineMode) wsSend({ type: "leave" });
+      document.getElementById("game-screen").classList.add("hidden");
+      document.getElementById("select-screen").classList.remove("hidden");
+      renderSelectScreen();
+    };
+    document.getElementById("btn-respawn").onclick = () => {
+      const pl = game.player;
+      pl.x = WIRYE_MAP.SPAWN_X; pl.y = WIRYE_MAP.SPAWN_Y;
+      pl.trailLastX = pl.x; pl.trailLastY = pl.y;
+      pl.hp = pl.maxHp; pl.lagHpPct = 100;
+      pl.stunTimer = 0; pl.slowTimer = 0;
+      pl.atkAnimTimer = 0; pl.turnSquash = 0; pl.landSquash = 0; pl.hitFlash = 0;
+      pl.lastCombatTick = game.tick; pl.dead = false;
+      document.getElementById("respawn-modal").classList.add("hidden");
+      showToast("위례솔중학교 안전 거점에서 부활했습니다");
+    };
+
+    let externalPaused = false;
+    let nickUserEdited = false;
+    const nickInpEl = document.getElementById("nick-input");
+    if (nickInpEl) nickInpEl.addEventListener("input", () => { nickUserEdited = true; });
+
+    syncChatModeUI();
+
+    window.addEventListener("message", (ev) => {
+      const d = ev && ev.data;
+      if (!d || typeof d !== "object") return;
+      if (d.type === "GAME_PAUSE") {
+        externalPaused = !!d.paused;
+        if (externalPaused) {
+          stopLoop();
+          game.codes = {};
+          game.mouse.leftDown = false;
+          game.aim.active = false;
+        } else {
+          resizeCanvas();
+          if (!gameRunning) renderSelectScreen();
+          startLoop();
+          if (netTransport === "apps_script") scheduleRelaySync(60);
+        }
+      } else if (d.type === "GAME_BLUR_KEYS") {
+        game.codes = {};
+        game.mouse.leftDown = false;
+        game.aim.active = false;
+      } else if (d.type === "SET_GAME_SERVER") {
+        const nextUrl = typeof d.url === "string" ? d.url.trim() : "";
+        const nextManual = !!d.manualSolo;
+        const activeMatch = (nextUrl && netTransport === "ws") || (!nextUrl && !nextManual && relayAvailable && netTransport === "apps_script");
+        if (nextUrl === configuredServerUrl && nextManual === manualSolo && activeMatch) return;
+        manualSolo = nextManual;
+        configuredServerUrl = nextUrl;
+        if (!WIKI_EMBED) safeSetStorage(SERVER_URL_STORAGE_KEY, nextUrl);
+        connectServer();
+      } else if (d.type === "SET_RELAY_READY") {
+        const nextReady = !!d.ready;
+        const nextNeeds = !!d.needsUpdate;
+        const changed = (relayAvailable !== nextReady) || (relayNeedsScriptUpdate !== nextNeeds);
+        relayAvailable = nextReady;
+        relayNeedsScriptUpdate = nextNeeds;
+        if (!configuredServerUrl && !manualSolo && (WIKI_EMBED || !activeTargetWsUrl) &&
+            !(relayAvailable && netTransport === "apps_script") &&
+            !(!relayAvailable && netTransport === "none" && !changed)) {
+          connectServer();
+        }
+      } else if (d.type === "GAME_RELAY_RESULT") {
+        const entry = relayPending.get(d.reqId);
+        if (entry) {
+          relayPending.delete(d.reqId);
+          clearTimeout(entry.timer);
+          entry.resolve(d.res || null);
+        }
+      } else if (d.type === "WIKI_USER" && typeof d.name === "string") {
+        const nm = d.name.trim();
+        if (!nickUserEdited && nm && nm !== "익명") {
+          if (nickInpEl) nickInpEl.value = nm.slice(0, 10);
+          if (!gameRunning) {
+            const matched = CHARACTERS.find(c => c.name === nm);
+            if (matched && selectedCharId !== matched.id) {
+              selectedCharId = matched.id;
+              renderSelectScreen();
+            }
+          }
+        }
+      }
+    });
+
+    setupControls();
+    applyInputModeUI();
+    renderSelectScreen();
+    if (window.onHiResSpritesReady) onHiResSpritesReady(() => renderSelectScreen());
+    connectServer();
+
+    window.__NOVEL_DEBUG = {
+      game, CHARACTERS, fireSkill, isSolidForPlayer, remotePlayers,
+      connectServer,
+      isOnline: () => onlineMode,
+      getTransport: () => netTransport,
+      getHostId: () => relayHostId,
+      isRelayHost,
+      myServerId: () => myServerId,
+      getServerUrl: () => configuredServerUrl,
+      isPaused: () => externalPaused,
+      soloBeta: SOLO_BETA,
+      wikiEmbed: WIKI_EMBED
+    };
+
+    if (window.parent && window.parent !== window) {
+      try { window.parent.postMessage({ type: "GAME_READY" }, "*"); } catch (_) {}
+    }
+
+    let rafId = 0;
+    function mainLoop() {
+      rafId = 0;
+      if (externalPaused) return;
+      if (gameRunning) { updateGame(); drawGame(); }
+      else { updateSelectPreviewCanvas(); }
+      rafId = requestAnimationFrame(mainLoop);
+    }
+    function startLoop() {
+      if (!rafId && !externalPaused) rafId = requestAnimationFrame(mainLoop);
+    }
+    function stopLoop() {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    }
+    startLoop();
+  </script>
+</body>
+</html>
