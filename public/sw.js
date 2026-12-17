@@ -1,4 +1,4 @@
-const CACHE_NAME = "novel-game-v16";
+const CACHE_NAME = "novel-game-v18";
 const ASSETS = [
   "/",
   "/index.html",
@@ -7,8 +7,11 @@ const ASSETS = [
   "/icon-512.png",
   "/js/movement_config.js",
   "/js/wirye_map.js",
+  "/js/game_modes.js",
+  "/js/mode_client.js",
   "/js/hires_sprites.js",
   "/js/vfx_engine.js",
+  "/js/physics_engine.js",
   "/assets/pixel/sprites/choi_yul.png",
   "/assets/pixel/sprites/kim_hyunseung.png",
   "/assets/pixel/sprites/kim_gyua.png",
