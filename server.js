@@ -9,8 +9,12 @@ const crypto = require("crypto");
 global.window = global;
 require("./public/js/wirye_map.js");
 require("./public/js/movement_config.js");
+require("./public/js/game_modes.js");
 const WIRYE_MAP = global.WIRYE_MAP;
 const MOVEMENT_CONFIG = global.MOVEMENT_CONFIG;
+const GAME_MODES = global.GAME_MODES;
+const { createVoteManager } = require("./server/vote_manager.js");
+const { createMatchManager } = require("./server/match_manager.js");
 
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -163,11 +167,48 @@ function isTooCloseToMonster(mx, my, minDist = 340) {
 }
 
 const MONSTER_TYPES = [
-  { kind: "slime", name: "변이 슬라임", hp: 155, dmg: 34, spd: 2.3, xp: 30, r: 16 },
-  { kind: "wolf", name: "촉수 마견", hp: 230, dmg: 50, spd: 3.1, xp: 50, r: 18 },
-  { kind: "golem", name: "균열 골렘", hp: 390, dmg: 72, spd: 1.85, xp: 90, r: 22 },
-  { kind: "boss", name: "거대 랍스터 괴수", hp: 1500, dmg: 105, spd: 2.6, xp: 360, r: 34 }
+  { kind: "slime", name: "변이 슬라임", hp: 155, dmg: 34, spd: MOVEMENT_CONFIG.getMonsterSpeed("slime", 2.05), xp: 30, r: 16 },
+  { kind: "wolf", name: "촉수 마견", hp: 230, dmg: 50, spd: MOVEMENT_CONFIG.getMonsterSpeed("wolf", 2.75), xp: 50, r: 18 },
+  { kind: "golem", name: "균열 골렘", hp: 390, dmg: 72, spd: MOVEMENT_CONFIG.getMonsterSpeed("golem", 1.65), xp: 90, r: 22 },
+  { kind: "boss", name: "거대 랍스터 괴수", hp: 1500, dmg: 105, spd: MOVEMENT_CONFIG.getMonsterSpeed("boss", 2.3), xp: 360, r: 34 }
 ];
+
+const damagedBuildings = new Map(); // bid -> { bid, hp, maxHp, destroyed, respawnAt }
+const accountProfiles = new Map();  // accountKey -> sanitized profile object
+
+function sanitizeAccountProfile(raw, base = null) {
+  const prev = base && typeof base === "object" ? base : {};
+  const src = raw && typeof raw === "object" ? raw : {};
+  const n = (k, min = 0) => Math.max(min, Math.round(Number(src[k]) || 0), Math.round(Number(prev[k]) || 0));
+  const lvl = Math.max(1, Math.min(99, n("lvl", 1)));
+  let nextXp = 70;
+  for (let i = 1; i < lvl; i++) nextXp = Math.round(nextXp * 1.28);
+  let xp = Math.round(Number(src.lvl) > Number(prev.lvl || 0) ? (Number(src.xp) || 0) : n("xp", 0));
+  if (Number(src.lvl || 1) === Number(prev.lvl || 1)) xp = Math.max(Math.round(Number(src.xp) || 0), Math.round(Number(prev.xp) || 0));
+  xp = Math.max(0, Math.min(nextXp - 1, xp));
+  return {
+    lvl,
+    xp,
+    nextXp,
+    totalKills: n("totalKills", 0),
+    pvpKills: n("pvpKills", 0),
+    bossKills: n("bossKills", 0),
+    deaths: n("deaths", 0),
+    buildingsDestroyed: n("buildingsDestroyed", 0),
+    matchesWon: n("matchesWon", 0),
+    lastCharId: typeof src.lastCharId === "string" && src.lastCharId ? src.lastCharId.slice(0, 24) : (prev.lastCharId || ""),
+    lastSpawn: src.lastSpawn === "plaza" || src.lastSpawn === "school" ? src.lastSpawn : (prev.lastSpawn || "school"),
+    updatedAt: Math.max(Number(src.updatedAt) || 0, Number(prev.updatedAt) || 0, Date.now())
+  };
+}
+
+function getDamagedBuildingsSnapshot() {
+  const arr = [];
+  for (const b of damagedBuildings.values()) {
+    arr.push({ bid: b.bid, hp: b.hp, maxHp: b.maxHp, destroyed: !!b.destroyed });
+  }
+  return arr;
+}
 
 function spawnNormalMonsterAt(mx, my) {
   const roll = Math.random();
@@ -181,7 +222,23 @@ function spawnNormalMonsterAt(mx, my) {
   });
 }
 
+let matchManager = null;
+let voteManager = null;
+
+function broadcast(obj, excludeId) {
+  for (const [id, c] of clients) {
+    if (id !== excludeId) wsSend(c.socket, obj);
+  }
+}
+
+function sendTo(clientId, obj) {
+  const c = clients.get(clientId);
+  if (c) wsSend(c.socket, obj);
+}
+
 function ensureMonsters() {
+  if (matchManager && !matchManager.isOpenWorld()) return;
+
   const living = [];
   for (const c of clients.values()) {
     if (c.player && !c.player.dead) living.push(c.player);
@@ -260,33 +317,102 @@ function ensureMonsters() {
     const id = "boss_" + nextMonsterId++;
     monsters.set(id, {
       id, ...b, x: WIRYE_MAP.BOSS_X, y: WIRYE_MAP.BOSS_Y, maxHp: b.hp,
-      stun: 0, slow: 0, vx: 0, vy: 0, phase: 0, slamCd: 70,
+      stun: 0, slow: 0, vx: 0, vy: 0, phase: 0, slamCd: 100,
       attackers: new Map()
     });
   }
 }
-ensureMonsters();
 
-function broadcast(obj, excludeId) {
-  for (const [id, c] of clients) {
-    if (id !== excludeId) wsSend(c.socket, obj);
-  }
+function resetAllBuildings() {
+  if (damagedBuildings.size === 0) return;
+  WIRYE_MAP.resetAllBuildings();
+  damagedBuildings.clear();
+  broadcast({ type: "buildings_reset" });
 }
 
-// 20Hz Authoritative World Tick (monsters AI + boss slam + state snapshot)
+matchManager = createMatchManager({
+  crypto,
+  WIRYE_MAP,
+  MOVEMENT_CONFIG,
+  GAME_MODES,
+  MONSTER_TYPES,
+  clients,
+  monsters,
+  nextMonsterIdFn: () => nextMonsterId++,
+  ensureOpenWorldMonsters: ensureMonsters,
+  resetBossRespawn: () => { bossRespawnAt = 0; },
+  broadcast,
+  sendTo,
+  onMatchEndedCallback: () => {
+    if (voteManager) voteManager.onMatchEnded();
+  },
+  onResetBuildings: resetAllBuildings
+});
+
+voteManager = createVoteManager({
+  GAME_MODES,
+  getEligibleIds: () => {
+    const ids = [];
+    for (const c of clients.values()) {
+      if (c.player) ids.push(c.id);
+    }
+    return ids;
+  },
+  getClientNick: (cid) => {
+    const c = clients.get(cid);
+    return c && c.player ? c.player.nick : "플레이어";
+  },
+  getActiveModeState: () => matchManager.getActiveModeState(),
+  broadcast,
+  sendTo,
+  onModeApproved: (modeId) => matchManager.startMode(modeId)
+});
+
+ensureMonsters();
+
+// 20Hz Authoritative World Tick (modes + monsters AI + boss slam + building respawns + state snapshot)
 let serverTick = 0;
 const worldInterval = setInterval(() => {
   serverTick++;
   if (clients.size === 0) return;
 
-  if (serverTick % 60 === 0) ensureMonsters();
+  const now = Date.now();
+  matchManager.tick(now, serverTick);
+
+  if (serverTick % 60 === 0 && matchManager.isOpenWorld()) ensureMonsters();
+
+  // Check destroyed buildings every 1s (20 ticks) for 60s reconstruction
+  if (serverTick % 20 === 0 && damagedBuildings.size > 0) {
+    for (const [bid, rec] of damagedBuildings) {
+      if (rec.destroyed && rec.respawnAt > 0 && now >= rec.respawnAt) {
+        const b = WIRYE_MAP.restoreBuilding(bid);
+        damagedBuildings.delete(bid);
+        if (b) {
+          for (const c of clients.values()) {
+            if (c.player && WIRYE_MAP.pushOutOfBuilding(c.player, b, 14)) {
+              sendTo(c.id, { type: "force_pos", x: c.player.x, y: c.player.y });
+            }
+          }
+          for (const m of monsters.values()) {
+            WIRYE_MAP.pushOutOfBuilding(m, b, m.r || 18);
+          }
+          broadcast({ type: "building_restored", bid });
+        }
+      }
+    }
+  }
 
   const activePlayers = [];
   for (const c of clients.values()) {
     if (c.player && !c.player.dead) activePlayers.push(c.player);
   }
 
+  const isOpen = matchManager.isOpenWorld();
+  const useSafeZone = isOpen || matchManager.match.useOpenWorldSafeZone;
+  const manaStone = (!isOpen && matchManager.match.manaStoneId) ? monsters.get(matchManager.match.manaStoneId) : null;
+
   for (const m of monsters.values()) {
+    if (m.stationary) continue;
     if (m.stun > 0) m.stun--;
     if (m.slow > 0) m.slow--;
 
@@ -297,9 +423,11 @@ const worldInterval = setInterval(() => {
     }
 
     if (m.stun === 0) {
-      let nearest = null, bestD = m.kind === "boss" ? 460 : 340;
+      let nearest = null;
+      let bestD = m.modeTag === "solo_hunter" ? 2400 : m.kind === "boss" ? 460 : (m.team === "red" && manaStone ? 260 : 340);
       for (const p of activePlayers) {
-        if (WIRYE_MAP.isSafeZone(p.x, p.y)) continue;
+        if (useSafeZone && WIRYE_MAP.isSafeZone(p.x, p.y)) continue;
+        if (!isOpen && m.team && p.team && m.team === p.team) continue;
         const d = Math.hypot(p.x - m.x, p.y - m.y);
         if (d < bestD) { bestD = d; nearest = p; }
       }
@@ -308,17 +436,40 @@ const worldInterval = setInterval(() => {
         const nx = (nearest.x - m.x) / bestD;
         const ny = (nearest.y - m.y) / bestD;
         MOVEMENT_CONFIG.moveWithSlide(m, nx * stepSpd, ny * stepSpd, WIRYE_MAP.isSolid, m.r * 0.65);
-      } else {
+      } else if (!nearest && m.team === "red" && manaStone) {
+        const sdx = manaStone.x - m.x;
+        const sdy = manaStone.y - m.y;
+        const sd = Math.hypot(sdx, sdy);
+        if (sd > m.r + manaStone.r + 16) {
+          MOVEMENT_CONFIG.moveWithSlide(m, (sdx / sd) * stepSpd, (sdy / sd) * stepSpd, WIRYE_MAP.isSolid, m.r * 0.65);
+        } else {
+          if (m.stoneAtkCd > 0) m.stoneAtkCd--;
+          else {
+            m.stoneAtkCd = 20;
+            manaStone.hp -= m.dmg;
+            if (manaStone.hp <= 0) {
+              monsters.delete(manaStone.id);
+              matchManager.onMonsterKilled(manaStone, null);
+              break;
+            }
+          }
+        }
+      } else if (!nearest) {
         const wx = Math.cos(serverTick * 0.05 + m.phase) * stepSpd * 0.35;
         const wy = Math.sin(serverTick * 0.06 + m.phase) * stepSpd * 0.35;
         MOVEMENT_CONFIG.moveWithSlide(m, wx, wy, WIRYE_MAP.isSolid, m.r * 0.65);
       }
 
+      if (!isOpen && matchManager.match.arena) {
+        const cl = GAME_MODES.clampToArena(matchManager.match.arena, m.x, m.y, m.r || 18);
+        if (cl.clamped) { m.x = cl.x; m.y = cl.y; }
+      }
+
       if (m.kind === "boss") {
-        if (typeof m.slamCd !== "number") m.slamCd = 70;
+        if (typeof m.slamCd !== "number") m.slamCd = 100;
         if (m.slamCd > 0) m.slamCd--;
         if (m.slamCd <= 0 && nearest && bestD <= 230) {
-          m.slamCd = 76;
+          m.slamCd = 110;
           broadcast({
             type: "boss_slam",
             mid: m.id,
@@ -332,7 +483,7 @@ const worldInterval = setInterval(() => {
     }
   }
 
-  // Compact snapshot broadcast (includes lastFlipX for crisp 8-frame facing sync)
+  // Compact snapshot broadcast (includes team, buff flags, and lastFlipX for crisp sync)
   const playerSnap = [];
   for (const c of clients.values()) {
     if (!c.player) continue;
@@ -342,7 +493,14 @@ const worldInterval = setInterval(() => {
       x: Math.round(p.x), y: Math.round(p.y), dir: p.dir,
       lastFlipX: !!p.lastFlipX, moving: !!p.moving,
       hp: Math.round(p.hp), maxHp: Math.round(p.maxHp), lvl: p.lvl || 1,
-      giraffe: !!p.giraffe, berserk: !!p.berserk, dodge: !!p.dodge, dashing: !!p.dashing, dead: !!p.dead
+      giraffe: !!p.giraffe, berserk: !!p.berserk, dodge: !!p.dodge, dashing: !!p.dashing, dead: !!p.dead,
+      team: p.team || null,
+      modeRole: p.modeRole || null,
+      shield: p.spawnShieldUntil > now ? 1 : 0,
+      relicId: p.relicId || null,
+      blessed: p.blessedUntil > now ? 1 : 0,
+      awakened: !!p.awakened,
+      cornBoost: p.cornBoostUntil > now ? 1 : 0
     });
   }
   const monsterSnap = [];
@@ -351,7 +509,10 @@ const worldInterval = setInterval(() => {
       id: m.id, kind: m.kind, name: m.name,
       x: Math.round(m.x), y: Math.round(m.y),
       hp: Math.round(m.hp), maxHp: m.maxHp, r: m.r, dmg: m.dmg, xp: m.xp,
-      stun: m.stun > 0 ? 1 : 0, slow: m.slow > 0 ? 1 : 0
+      stun: m.stun > 0 ? 1 : 0, slow: m.slow > 0 ? 1 : 0,
+      team: m.team || null,
+      lowHp: (m.maxHp > 0 && (m.hp / m.maxHp) <= 0.3) ? 1 : 0,
+      modeTag: m.modeTag || null
     });
   }
 
@@ -387,10 +548,12 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({
       ok: true,
       service: "novel-game-wirye",
-      version: 2,
+      version: GAME_MODES.SERVER_VERSION,
       players: getInWorldCount(),
       connections: clients.size,
       monsters: monsters.size,
+      mode: matchManager.getHealthSummary(),
+      vote: voteManager.getHealthSummary(),
       uptimeSec: Math.floor(process.uptime())
     }));
     return;
@@ -463,16 +626,28 @@ server.on("upgrade", (req, socket) => {
   const client = { id, socket, player: null, lastAlive: Date.now(), _cleanup: null };
   clients.set(id, client);
 
-  // Send immediate welcome with live in-world player count for select screen
-  wsSend(socket, { type: "welcome", id, online: getInWorldCount() });
+  // Send immediate welcome with live count, active mode, active vote, and damaged buildings
+  wsSend(socket, {
+    type: "welcome",
+    id,
+    serverVersion: GAME_MODES.SERVER_VERSION,
+    online: getInWorldCount(),
+    mode: matchManager.getWelcomeModeState(),
+    vote: voteManager.getVoteSnapshot(),
+    voteCooldownMs: voteManager.getCooldownRemainingMs(),
+    buildings: getDamagedBuildingsSnapshot()
+  });
 
   let buf = Buffer.alloc(0);
 
   const cleanup = () => {
     if (!clients.has(id)) return;
-    const nick = client.player ? client.player.nick : null;
+    const prevPlayer = client.player;
+    const nick = prevPlayer ? prevPlayer.nick : null;
     clients.delete(id);
-    if (nick) {
+    if (prevPlayer) {
+      voteManager.onPlayerLeft(id);
+      matchManager.onPlayerLeave(id, prevPlayer);
       broadcast({ type: "system", text: `${nick}님이 퇴장했습니다.` });
       broadcast({ type: "online_count", count: getInWorldCount() });
     }
@@ -497,6 +672,13 @@ server.on("upgrade", (req, socket) => {
         } else if (msg.type === "join") {
           const nick = String(msg.nick || "플레이어").slice(0, 12);
           const dir = String(msg.dir || "down");
+          const accKey = (typeof msg.account === "string" && msg.account.trim()) ? msg.account.trim().slice(0, 24) : "";
+          let mergedProf = null;
+          if (accKey) {
+            client.account = accKey;
+            mergedProf = sanitizeAccountProfile(msg.profile, accountProfiles.get(accKey));
+            accountProfiles.set(accKey, mergedProf);
+          }
           client.player = {
             id,
             charId: String(msg.charId || "choi_yul"),
@@ -508,70 +690,128 @@ server.on("upgrade", (req, socket) => {
             moving: false,
             hp: Number(msg.hp) || 1000, maxHp: Number(msg.maxHp) || 1000,
             lvl: Math.max(1, Number(msg.lvl) || 1),
-            giraffe: false, berserk: false, dodge: false, dashing: false, dead: false
+            giraffe: false, berserk: false, dodge: false, dashing: false, dead: false,
+            team: null, modeRole: null
           };
-          ensureMonsters();
+          if (matchManager.isOpenWorld()) {
+            ensureMonsters();
+          } else {
+            matchManager.onPlayerJoin(client);
+          }
           const count = getInWorldCount();
-          wsSend(socket, { type: "welcome", id, online: count });
+          wsSend(socket, {
+            type: "welcome",
+            id,
+            serverVersion: GAME_MODES.SERVER_VERSION,
+            online: count,
+            mode: matchManager.getWelcomeModeState(),
+            vote: voteManager.getVoteSnapshot(),
+            voteCooldownMs: voteManager.getCooldownRemainingMs(),
+            buildings: getDamagedBuildingsSnapshot()
+          });
+          if (mergedProf) {
+            wsSend(socket, { type: "profile_sync", account: accKey, profile: mergedProf });
+          }
           broadcast({ type: "online_count", count });
-          broadcast({ type: "system", text: `[입장] ${nick}님이 위례솔중학교에 도착했습니다.` });
+          if (matchManager.isOpenWorld()) {
+            broadcast({ type: "system", text: `[입장] ${nick}님이 위례솔중학교에 도착했습니다.` });
+          }
+          voteManager.onPlayerJoined(id);
+        } else if (msg.type === "profile_save" && client.player) {
+          const accKey = (typeof msg.account === "string" && msg.account.trim())
+            ? msg.account.trim().slice(0, 24)
+            : (client.account || "");
+          if (accKey) {
+            client.account = accKey;
+            const merged = sanitizeAccountProfile(msg.profile, accountProfiles.get(accKey));
+            accountProfiles.set(accKey, merged);
+          }
         } else if (msg.type === "leave") {
           if (client.player) {
-            const nick = client.player.nick;
+            const prevPlayer = client.player;
+            const nick = prevPlayer.nick;
             client.player = null;
+            voteManager.onPlayerLeft(id);
+            matchManager.onPlayerLeave(id, prevPlayer);
             broadcast({ type: "online_count", count: getInWorldCount() });
             broadcast({ type: "system", text: `${nick}님이 캐릭터 선택으로 이동했습니다.` }, id);
           }
         } else if (msg.type === "state" && client.player) {
-          const p = client.player;
-          p.x = Math.max(20, Math.min(WIRYE_MAP.WORLD_W - 20, Number(msg.x) || p.x));
-          p.y = Math.max(20, Math.min(WIRYE_MAP.WORLD_H - 20, Number(msg.y) || p.y));
-          p.dir = msg.dir || p.dir;
-          if (typeof msg.lastFlipX === "boolean") p.lastFlipX = msg.lastFlipX;
-          p.moving = !!msg.moving;
-          p.hp = Number(msg.hp) ?? p.hp;
-          p.maxHp = Number(msg.maxHp) || p.maxHp;
-          p.lvl = Number(msg.lvl) || 1;
-          p.giraffe = !!msg.giraffe;
-          p.berserk = !!msg.berserk;
-          p.dodge = !!msg.dodge;
-          p.dashing = !!msg.dashing;
-          p.dead = !!msg.dead;
+          matchManager.onPlayerState(client, msg);
         } else if (msg.type === "skill" && client.player) {
           broadcast({
-            type: "skill", from: id, charId: msg.charId, isUlt: !!msg.isUlt,
+            type: "skill", from: id, fromTeam: client.player.team || null,
+            charId: msg.charId, isUlt: !!msg.isUlt,
             x: msg.x, y: msg.y, dx: msg.dx, dy: msg.dy, mag: msg.mag
           }, id);
         } else if (msg.type === "trail_spawn" && client.player) {
           broadcast({
             type: "trail_spawn",
             from: id,
+            fromTeam: client.player.team || null,
             nick: client.player.nick,
             kind: msg.kind === "obstacle" ? "obstacle" : "clone",
             charId: String(msg.charId || client.player.charId),
             dir: msg.dir || "down",
             lastFlipX: typeof msg.lastFlipX === "boolean" ? msg.lastFlipX : msg.dir === "left",
             x: Math.round(Number(msg.x) || client.player.x),
-            y: Math.round(Number(msg.y) || client.player.y)
+            y: Math.round(Number(msg.y) || client.player.y),
+            seed: Number(msg.seed) || 1,
+            aiAng: Number(msg.aiAng) || 0,
+            hp: Math.round(Number(msg.hp) || client.player.hp),
+            maxHp: Math.round(Number(msg.maxHp) || client.player.maxHp),
+            lvl: Math.max(1, Number(msg.lvl) || client.player.lvl || 1)
           }, id);
+        } else if (msg.type === "hit_building" && client.player) {
+          const bid = Number(msg.bid);
+          const b = WIRYE_MAP.getBuildingById(bid);
+          if (!b || b.destroyed) return;
+          const dmg = Math.max(1, Math.min(900, Number(msg.dmg) || 0));
+          const res = WIRYE_MAP.damageBuilding(bid, dmg);
+          if (!res) return;
+          const now = Date.now();
+          damagedBuildings.set(bid, {
+            bid,
+            hp: b.hp,
+            maxHp: b.maxHp,
+            destroyed: !!b.destroyed,
+            respawnAt: b.destroyed ? now + 60000 : 0
+          });
+          broadcast({
+            type: "building_update",
+            bid,
+            hp: b.hp,
+            maxHp: b.maxHp,
+            destroyed: !!b.destroyed,
+            hx: Math.round(Number(msg.hx) || (b.x + b.w / 2)),
+            hy: Math.round(Number(msg.hy) || (b.y + b.h / 2)),
+            kx: Number(msg.kx) || 0,
+            ky: Number(msg.ky) || 0,
+            by: id,
+            byNick: client.player.nick
+          });
         } else if (msg.type === "hit_monster" && client.player) {
           const m = monsters.get(msg.mid);
           if (!m) return;
-          const dmg = Math.max(1, Math.min(800, Number(msg.dmg) || 0));
+          if (!matchManager.canHitMonster(client.player, m)) return;
+          const dmg = Math.max(1, Math.min(900, Number(msg.dmg) || 0));
           m.hp -= dmg;
           if (!m.attackers) m.attackers = new Map();
           const now = Date.now();
           m.attackers.set(id, now);
-          if (msg.stun) m.stun = Math.max(m.stun, Math.round(Number(msg.stun) / 3));
-          if (msg.slow) m.slow = Math.max(m.slow, Math.round(Number(msg.slow) / 3));
-          if (msg.kx) m.vx += Number(msg.kx) * 1.4;
-          if (msg.ky) m.vy += Number(msg.ky) * 1.4;
+          if (!m.stationary) {
+            if (msg.stun) m.stun = Math.max(m.stun, Math.round(Number(msg.stun) / 3));
+            if (msg.slow) m.slow = Math.max(m.slow, Math.round(Number(msg.slow) / 3));
+            if (msg.kx) m.vx += Number(msg.kx) * 1.4;
+            if (msg.ky) m.vy += Number(msg.ky) * 1.4;
+          }
+          matchManager.onMonsterDamaged(m, client, dmg);
           if (m.hp <= 0) {
             const rewardedIds = new Set([id]);
             for (const [aid, ts] of m.attackers) {
               if (now - ts <= 12000) rewardedIds.add(aid);
             }
-            if (m.kind === "boss") {
+            if (m.kind === "boss" && matchManager.isOpenWorld()) {
               for (const [cid, c] of clients) {
                 if (c.player && !c.player.dead && Math.hypot(c.player.x - m.x, c.player.y - m.y) <= 700) {
                   rewardedIds.add(cid);
@@ -585,6 +825,7 @@ server.on("upgrade", (req, socket) => {
               type: "monster_killed",
               mid: m.id,
               kind: m.kind,
+              modeTag: m.modeTag || null,
               name: m.name,
               x: Math.round(m.x),
               y: Math.round(m.y),
@@ -596,6 +837,7 @@ server.on("upgrade", (req, socket) => {
               type: "monster_fx",
               mid: m.id,
               kind: m.kind,
+              modeTag: m.modeTag || null,
               x: Math.round(m.x),
               y: Math.round(m.y)
             };
@@ -603,25 +845,20 @@ server.on("upgrade", (req, socket) => {
               if (rewardedIds.has(cid)) wsSend(c.socket, killedPayload);
               else if (c.player) wsSend(c.socket, fxPayload);
             }
+            matchManager.onMonsterKilled(m, client);
           }
         } else if (msg.type === "hit_player" && client.player) {
-          const target = clients.get(msg.tid);
-          if (!target || !target.player || target.player.dead) return;
-          if (WIRYE_MAP.isSafeZone(target.player.x, target.player.y)) return; // Safe zone protects!
-          wsSend(target.socket, {
-            type: "pvp_hit",
-            fromNick: client.player.nick,
-            dmg: Math.max(1, Math.min(500, Number(msg.dmg) || 0)),
-            stun: Number(msg.stun) || 0,
-            slow: Number(msg.slow) || 0,
-            kx: Number(msg.kx) || 0,
-            ky: Number(msg.ky) || 0
-          });
+          matchManager.handlePlayerHit(client, msg);
+        } else if (msg.type === "player_died" && client.player) {
+          matchManager.handlePlayerDeath(client, String(msg.cause || "pvp"));
         } else if (msg.type === "heal_ally" && client.player) {
-          broadcast({
-            type: "ally_heal", fromNick: client.player.nick,
-            x: msg.x, y: msg.y, r: Number(msg.r) || 165, amt: Number(msg.amt) || 260
-          }, id);
+          matchManager.handleHealAlly(client, msg);
+        } else if (msg.type === "mode_request" && client.player) {
+          voteManager.handleRequest(id, String(msg.modeId || ""));
+        } else if (msg.type === "mode_vote" && client.player) {
+          voteManager.handleVote(id, String(msg.voteId || ""), String(msg.choice || ""));
+        } else if (msg.type === "mode_vote_cancel" && client.player) {
+          voteManager.handleCancel(id, String(msg.voteId || ""));
         } else if (msg.type === "chat" && client.player) {
           const text = String(msg.text || "").trim().slice(0, 80);
           if (text) broadcast({ type: "chat", nick: client.player.nick, text });
@@ -645,6 +882,8 @@ server.on("upgrade", (req, socket) => {
 function gracefulShutdown() {
   clearInterval(worldInterval);
   clearInterval(heartbeatInterval);
+  if (voteManager) voteManager.destroy();
+  if (matchManager) matchManager.destroy();
   for (const c of clients.values()) {
     try { c.socket.destroy(); } catch (_) {}
   }
